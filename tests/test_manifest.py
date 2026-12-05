@@ -199,8 +199,7 @@ def test_lock(tmp_path: Path):
     assert sm.location == "https://github.com/balouf/stochastic_matching?rev=v0.4.0"
     assert sm.pinned == "0.4.0 (3824b22)" and not sm.local
     assert manifest.locked(lock, "tomli").pinned == "2.2.1"
-    packages = manifest.read_lock(lock)
-    assert sorted(n for n, p in packages.items() if p.local) == ["mylib", "paper-vampires"]
+    assert sorted(p.name for p in manifest.lock_entries(lock) if p.local) == ["mylib", "paper-vampires"]
     with pytest.raises(ManifestError, match="'numpy' is not locked"):
         manifest.locked(lock, "numpy")
     lock.write_text(LOCK.replace("version = 1\n", "version = 2\n", 1), encoding="utf-8")
@@ -208,11 +207,21 @@ def test_lock(tmp_path: Path):
         manifest.read_lock(lock)
 
 
+def test_lock_with_a_forked_resolution(tmp_path: Path):
+    """One version per Python version: the banner cannot name one."""
+    lock = tmp_path / "uv.lock"
+    lock.write_text(LOCK + '\n[[package]]\nname = "tomli"\nversion = "2.0.0"\nsource = { registry = "x" }\n',
+                    encoding="utf-8")
+    assert [p.version for p in manifest.read_lock(lock)["tomli"]] == ["2.2.1", "2.0.0"]
+    with pytest.raises(ManifestError, match=r"several versions of tomli \(2.0.0, 2.2.1\)"):
+        manifest.locked(lock, "tomli")
+
+
 def test_lock_of_this_repository():
     """A real uv.lock: the project itself is editable, its dependencies come from PyPI."""
     packages = manifest.read_lock(REPO / "uv.lock")
-    assert packages["paper-helper"].source == "editable"
-    assert all(p.source == "registry" for n, p in packages.items() if n != "paper-helper")
+    assert packages["paper-helper"][0].source == "editable"
+    assert all(p.source == "registry" for p in manifest.lock_entries(REPO / "uv.lock") if p.name != "paper-helper")
 
 
 # -- command line -----------------------------------------------------------------

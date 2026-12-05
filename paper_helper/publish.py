@@ -459,10 +459,10 @@ def check_lock(clone: Path, selected: list) -> None:
         if path.rsplit("/", 1)[-1] != "uv.lock":
             continue
         try:
-            packages = manifest.read_lock(clone / path)
+            entries = manifest.lock_entries(clone / path)
         except manifest.ManifestError as e:
             raise PublishError(str(e)) from e
-        local = [p for p in packages.values() if p.local and p.location != "."]
+        local = [p for p in entries if p.local and p.location != "."]
         if local:
             listing = "\n".join(f"  {p.name} ({p.source} = {p.location})" for p in local)
             raise PublishError(f"{path} pins packages from this machine, which a public build cannot get:\n{listing}\n"

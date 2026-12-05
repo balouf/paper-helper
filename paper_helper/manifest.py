@@ -19,7 +19,8 @@ An unknown key is an error, everywhere: a typo never passes silently. All the
 problems of a file are reported at once.
 
 The version banner of a notebook names the version of a package pinned by the
-`uv.lock` of the paper: `read_lock` and `locked` read it.
+`uv.lock` of the paper: `read_lock` and `locked` read it, and a package that the
+lock pins at several versions (one per Python version) has no version to name.
 """
 
 from __future__ import annotations
@@ -490,13 +491,14 @@ def normalize_name(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name).lower()
 
 
-def read_lock(path: Path | str) -> dict[str, Locked]:
-    """The packages of a uv.lock, by normalized name."""
+def lock_entries(path: Path | str) -> list[Locked]:
+    """Every package entry of a uv.lock. A package may have several, one per
+    Python version when the resolution forks (`resolution-markers`)."""
     path = Path(path)
     raw = read_toml(path)
     if raw.get("version") != 1:
         raise ManifestError(f"{path}: lock file version {raw.get('version')!r} is not supported (expected 1)")
-    out = {}
+    out = []
     for p in raw.get("package", []):
         source = p.get("source", {})
         kind = next(iter(source), "unknown")
@@ -505,17 +507,28 @@ def read_lock(path: Path | str) -> dict[str, Locked]:
         if kind == "git" and "#" in location:
             location, commit = location.rsplit("#", 1)
         name = normalize_name(p["name"])
-        out[name] = Locked(name=name, version=p.get("version"), source=kind, location=location, commit=commit)
+        out.append(Locked(name=name, version=p.get("version"), source=kind, location=location, commit=commit))
+    return out
+
+
+def read_lock(path: Path | str) -> dict[str, list[Locked]]:
+    """The entries of a uv.lock, by normalized name."""
+    out: dict[str, list[Locked]] = {}
+    for entry in lock_entries(path):
+        out.setdefault(entry.name, []).append(entry)
     return out
 
 
 def locked(path: Path | str, package: str) -> Locked:
-    """The locked version of one package (the one `[stamp]` names)."""
-    packages = read_lock(path)
-    found = packages.get(normalize_name(package))
-    if found is None:
+    """The locked version of one package (the one `[stamp]` names): one version, or an error."""
+    found = read_lock(path).get(normalize_name(package))
+    if not found:
         raise ManifestError(f"{path}: package {package!r} is not locked")
-    return found
+    if len({e.pinned for e in found}) > 1:
+        versions = ", ".join(sorted({e.pinned for e in found}))
+        raise ManifestError(f"{path} pins several versions of {package} ({versions}), depending on the Python "
+                            "version: narrow requires-python so that one version runs the notebooks")
+    return found[0]
 
 
 # --------------------------------------------------------------------------
