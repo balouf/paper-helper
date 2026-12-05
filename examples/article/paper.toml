@@ -1,0 +1,28 @@
+# Manifest of the paper, read by paper-helper (see examples/paper.toml for every key).
+# TODO: adapt
+schema = 1
+
+[paper]
+slug = "article"
+title = "A Short Paper With Two Editions"
+short-title = "Two editions"
+authors = [{ name = "Ada Lovelace" }, { name = "Alan Turing" }]
+year = 2026
+
+[typst]
+version = "0.15.1"
+layer = "web"
+
+[[pdf]]
+entry = "main.typ"
+name = "report.pdf"
+
+[web]
+entry = "web.typ"
+
+[[notebooks]]
+path = "notebooks/figures.ipynb"
+execute = "stored"
+
+[stamp]
+package = "numpy"

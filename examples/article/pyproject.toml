@@ -1,0 +1,12 @@
+# The environment of the notebooks: uv.lock pins every version, the build runs
+# them with `uv run --frozen`. Not a package: no build system.
+# TODO: adapt
+[project]
+name = "paper-article"
+version = "0"
+requires-python = ">=3.12"
+dependencies = ["numpy>=2"]
+
+[dependency-groups]
+# What the build needs to execute the notebooks marked `ci`.
+dev = ["nbconvert>=7", "ipykernel>=6"]

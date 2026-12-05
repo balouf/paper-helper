@@ -29,6 +29,13 @@ The repository holds:
   - `paper-helper web-to-sphinx` turns the web edition of a paper into a MyST page
     of a Sphinx site, one heading of the page per heading of the paper, with its
     styles;
+  - `paper-helper build` builds a paper from its `paper.toml`: deterministic PDFs,
+    the web edition as a page, the notebooks (stored, or executed in the environment
+    of `uv.lock`, with a cache) stamped with the version they run, a home page, and a
+    bundle whose bytes depend only on the commit; `paper-helper site` makes the
+    mini-site of a built paper; `paper-helper hub fetch` downloads the bundles of the
+    papers a documentation site mounts ([`examples/article`](examples/article) is a
+    complete paper repository);
   - `paper-helper manifest` checks the manifest of a paper (`paper.toml`) or of the
     papers a documentation site mounts (`papers.toml`): see
     [`examples/paper.toml`](examples/paper.toml) and

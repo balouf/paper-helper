@@ -1,0 +1,240 @@
+"""Tests of paper-helper build, site and hub fetch, on a copy of examples/article.
+
+    uv run pytest -q tests/test_build.py
+    PAPER_HELPER_SLOW=1 uv run pytest -q tests/test_build.py   # also executes a notebook (installs jupyter)
+
+Needs `git` and `typst` on PATH; the site needs pandoc.
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import os
+import shutil
+import subprocess
+import zipfile
+from pathlib import Path
+
+import pytest
+
+from paper_helper import build, hub, manifest, notebooks, typst
+
+REPO = Path(__file__).resolve().parent.parent
+ARTICLE = REPO / "examples" / "article"
+REPO_NAME = "example/paper-article"
+
+
+def git(cwd: Path, *args: str) -> None:
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.org", *args], cwd=cwd, check=True,
+                   capture_output=True)
+
+
+def commit(root: Path) -> None:
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", "paper")
+
+
+def edit(path: Path, old: str, new: str) -> None:
+    text = path.read_text(encoding="utf-8")
+    assert old in text
+    path.write_text(text.replace(old, new), encoding="utf-8")
+
+
+@pytest.fixture
+def paper(tmp_path: Path) -> Path:
+    """examples/article in a repository of its own, for the Typst on PATH."""
+    root = tmp_path / "paper"
+    shutil.copytree(ARTICLE, root, ignore=shutil.ignore_patterns(".venv", "_build"))
+    edit(root / "paper.toml", 'version = "0.15.1"', f'version = "{typst.version()}"')
+    git(root, "init", "-q")
+    commit(root)
+    return root
+
+
+def run(root: Path, **kw) -> build.Built:
+    return build.build(root, root / "_build", root / "_build" / "cache", kw.pop("repo", REPO_NAME))
+
+
+def test_build_is_reproducible(paper: Path, capsys):
+    first = run(paper)
+    out = first.folder
+    assert sorted(p.name for p in out.iterdir()) == ["figures.ipynb", "index.md", "paper.toml", "report.md", "report.pdf"]
+    assert (out / "report.pdf").read_bytes().startswith(b"%PDF")
+    assert "warning: the working tree" not in capsys.readouterr().out
+    again = run(paper)
+    assert again.sha256 == first.sha256  # same commit, same bytes
+
+    with zipfile.ZipFile(first.bundle) as z:
+        names = z.namelist()
+        assert names == sorted(names) and all(n.startswith("article/") for n in names)
+        assert {i.date_time for i in z.infolist()} == {z.infolist()[0].date_time}
+
+
+def test_bundle_manifest(paper: Path):
+    out = run(paper).folder
+    built = manifest.load_paper(out / "paper.toml", bundle=True)
+    b = built.build
+    assert (b.repo, b.tool, b.typst, b.layer) == (REPO_NAME, build.__version__, typst.version(), "0.5.0")
+    assert b.stamp == manifest.locked(paper / "uv.lock", "numpy").version
+    assert b.pages == ("index", "report", "figures")
+    assert len(b.sha) == 40
+
+
+def test_pages(paper: Path):
+    out = run(paper).folder
+    report = (out / "report.md").read_text(encoding="utf-8")
+    assert "```{container} paper-helper-banner\nWeb edition built from [example/paper-article@" in report
+    assert "web-content.css" in report or ":where(.typst)" in report  # the stylesheet of the vendored layer
+    home = (out / "index.md").read_text(encoding="utf-8")
+    assert '<a href="report.pdf">PDF</a>' in home and "{doc}`Web edition <report>`" in home
+    assert "```{toctree}\n:hidden:\n\nWeb edition <report>\nFigures <figures>\n```" in home
+    nb = json.loads((out / "figures.ipynb").read_text(encoding="utf-8"))
+    banner = nb["cells"][1]
+    assert banner["metadata"]["tags"] == [notebooks.BANNER_TAG] and nb["cells"][0]["id"] == "title"
+    assert banner["source"][0].startswith("> Outputs stored by the authors; the environment of the paper pins `numpy`")
+    assert nb["metadata"]["nbsphinx"] == {"execute": "never"}
+    assert notebooks.stamp(nb, "x")["cells"][1]["source"] == ["> x"] and len(notebooks.stamp(nb, "x")["cells"]) == 3
+
+
+def test_home_from_site(paper: Path):
+    (paper / "site").mkdir()
+    (paper / "site" / "index.md").write_text("# Home\n\nWritten by hand.\n", encoding="utf-8")
+    (paper / "site" / "logo.svg").write_text("<svg/>", encoding="utf-8")
+    commit(paper)
+    out = run(paper).folder
+    home = (out / "index.md").read_text(encoding="utf-8")
+    assert home.startswith("# Home\n\nWritten by hand.\n") and "```{toctree}\n:hidden:" in home
+    assert (out / "logo.svg").is_file()
+
+
+def test_repository_from_the_origin(paper: Path, monkeypatch):
+    monkeypatch.delenv("GITHUB_REPOSITORY", raising=False)
+    assert build.facts_of(paper, None).repo == "local/paper"
+    git(paper, "remote", "add", "origin", "git@github.com:someone/paper-thing.git")
+    assert build.facts_of(paper, None).repo == "someone/paper-thing"
+    git(paper, "remote", "set-url", "origin", "https://github.com/someone/paper-other")
+    assert build.facts_of(paper, None).repo == "someone/paper-other"
+
+
+@pytest.mark.parametrize("change, message", [
+    (("paper.toml", "[typst]\nversion = \"", "[typst]\nversion = \"0.0.1\" # "), "typst 0.0.1 is required"),
+    (("paper.toml", 'entry = "web.typ"', 'entry = "web.typ"\nformat = "bundle"'), "multi-page web edition"),
+    (("paper.toml", 'package = "numpy"', 'package = "scipy"'), "'scipy' is not locked"),
+])
+def test_refused(paper: Path, change, message):
+    path, old, new = change
+    edit(paper / path, old, new)
+    commit(paper)
+    with pytest.raises(build.BuildError, match=message):
+        run(paper)
+
+
+def test_stored_notebook_without_outputs(paper: Path):
+    path = paper / "notebooks" / "figures.ipynb"
+    nb = json.loads(path.read_text(encoding="utf-8"))
+    nb["cells"][1]["outputs"] = []
+    path.write_text(json.dumps(nb), encoding="utf-8")
+    commit(paper)
+    with pytest.raises(build.BuildError, match="is `stored` but has no outputs"):
+        run(paper)
+
+
+def test_stored_pdf(paper: Path):
+    pdf = paper / "paper.pdf"
+    pdf.write_bytes(b"%PDF-1.4 stored")
+    digest = build.sha256(pdf)
+    edit(paper / "paper.toml", '[[pdf]]\nentry = "main.typ"\nname = "report.pdf"',
+         f'[[pdf]]\nfile = "paper.pdf"\nsha256 = "{"0" * 64}"\nname = "report.pdf"')
+    commit(paper)
+    with pytest.raises(build.BuildError, match="paper.toml says 0000"):
+        run(paper)
+    edit(paper / "paper.toml", "0" * 64, digest)
+    commit(paper)
+    assert (run(paper).folder / "report.pdf").read_bytes() == b"%PDF-1.4 stored"
+
+
+def test_executed_notebook_comes_from_the_cache(paper: Path, capsys):
+    """A `ci` notebook already executed for this content, lock and inputs is not run again."""
+    edit(paper / "paper.toml", 'execute = "stored"', 'execute = "ci"')
+    commit(paper)
+    nb = json.loads((paper / "notebooks" / "figures.ipynb").read_text(encoding="utf-8"))
+    key = notebooks.cache_key(nb, paper / "uv.lock", [], 600)
+    cache = paper / "_build" / "cache"
+    cache.mkdir(parents=True)
+    executed = json.loads(json.dumps(nb))
+    executed["cells"][1]["outputs"][0]["data"]["text/plain"] = ["computed by a previous build"]
+    notebooks.write(executed, cache / f"figures-{key}.ipynb")
+    out = run(paper).folder
+    assert "figures.ipynb: ci (cache)" in capsys.readouterr().out
+    built = json.loads((out / "figures.ipynb").read_text(encoding="utf-8"))
+    assert built["cells"][2]["outputs"][0]["data"]["text/plain"] == ["computed by a previous build"]
+    assert built["cells"][1]["source"][0].startswith("> Outputs computed by the build of this page, with `numpy`")
+    # The key ignores outputs and banners, not the code.
+    assert notebooks.cache_key(built, paper / "uv.lock", [], 600) == key
+    nb["cells"][1]["source"].append("\n1 + 1")
+    assert notebooks.cache_key(nb, paper / "uv.lock", [], 600) != key
+
+
+@pytest.mark.skipif(not os.environ.get("PAPER_HELPER_SLOW"), reason="installs jupyter: set PAPER_HELPER_SLOW=1")
+def test_executed_notebook(paper: Path, capsys):
+    edit(paper / "paper.toml", 'execute = "stored"', 'execute = "ci"')
+    nb = json.loads((paper / "notebooks" / "figures.ipynb").read_text(encoding="utf-8"))
+    nb["cells"][1]["source"] = ["import numpy as np\n", "np.arange(3) * 7"]
+    (paper / "notebooks" / "figures.ipynb").write_text(json.dumps(nb), encoding="utf-8")
+    commit(paper)
+    out = run(paper).folder
+    assert "figures.ipynb: ci (executed)" in capsys.readouterr().out
+    built = json.loads((out / "figures.ipynb").read_text(encoding="utf-8"))
+    assert built["cells"][2]["outputs"][0]["data"]["text/plain"] == ["array([ 0,  7, 14])"]
+    first = (paper / "_build" / "article-bundle.zip").read_bytes()
+    run(paper)
+    assert "figures.ipynb: ci (cache)" in capsys.readouterr().out
+    assert (paper / "_build" / "article-bundle.zip").read_bytes() == first
+
+
+@pytest.mark.skipif(shutil.which("pandoc") is None, reason="nbsphinx needs pandoc")
+def test_site(paper: Path):
+    edit(paper / "paper.toml", "[typst]", '[hub]\ncanonical = "https://example.github.io/pkg/papers/article/"\n\n[typst]')
+    commit(paper)
+    folder = run(paper).folder
+    site = build.site(folder, paper / "_build" / "site")
+    assert 'url=papers/article/index.html' in (site / "index.html").read_text(encoding="utf-8")
+    report = (site / "papers" / "article" / "report.html").read_text(encoding="utf-8")
+    assert '<link rel="canonical" href="https://example.github.io/pkg/papers/article/report.html"' in report
+    assert "paper-helper-banner" in report
+    assert 'href="report.html#thm-gauss"' in (site / "papers" / "article" / "figures.html").read_text(encoding="utf-8")
+    assert (site / "papers" / "article" / "report.pdf").read_bytes().startswith(b"%PDF")
+
+
+# -- hub fetch ----------------------------------------------------------------------
+
+
+def hub_list(tmp_path: Path, slug: str = "article") -> manifest.Hub:
+    return manifest.parse_hub({"schema": 1, "papers": [{"slug": slug, "repo": REPO_NAME, "tag": "v1"}]})
+
+
+def test_hub_fetch(paper: Path, tmp_path: Path, capsys):
+    built = run(paper)
+    template = (built.bundle.parent.as_uri() + "/{slug}-bundle.zip")
+    dest = tmp_path / "docs" / "papers"
+    assert hub.fetch(hub_list(tmp_path), dest, url=template) == ["article"]
+    assert sorted(p.name for p in (dest / "article").iterdir()) == sorted(p.name for p in built.folder.iterdir())
+    (dest / "article" / "stale.md").write_text("x", encoding="utf-8")
+    assert hub.fetch(hub_list(tmp_path), dest, missing_only=True, url=template) == []
+    assert hub.fetch(hub_list(tmp_path), dest, url=template) == ["article"]
+    assert not (dest / "article" / "stale.md").exists()  # the folder is replaced
+
+
+def test_hub_refuses_a_wrong_bundle(paper: Path, tmp_path: Path):
+    built = run(paper)
+    template = built.bundle.parent.as_uri() + "/article-bundle.zip"
+    with pytest.raises(hub.HubError, match="everything must be under other/"):
+        hub.fetch(hub_list(tmp_path, "other"), tmp_path / "papers", url=template)
+    evil = io.BytesIO()
+    with zipfile.ZipFile(evil, "w") as z:
+        z.writestr("article/../../escape.txt", "x")
+    with pytest.raises(hub.HubError, match="escape.txt"):
+        hub.unpack(evil.getvalue(), "article", tmp_path / "papers")
+    with pytest.raises(hub.HubError, match="cannot download"):
+        hub.fetch(hub_list(tmp_path), tmp_path / "papers", url=(tmp_path / "none-{slug}.zip").as_uri())

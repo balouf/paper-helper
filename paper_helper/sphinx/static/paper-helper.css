@@ -24,6 +24,15 @@ html[data-theme="dark"] .typst {
   --frame-filter: invert(1) hue-rotate(180deg);
 }
 
+/* Where a page comes from (paper-helper build), under its title. */
+.paper-helper-banner {
+  font-size: 0.875em;
+  color: var(--pst-color-text-muted);
+  border-left: 3px solid var(--pst-color-border);
+  padding-left: 0.75em;
+  margin-bottom: 1.5em;
+}
+
 /* The page that stands for a paper missing from the build. */
 .paper-helper-missing {
   border-left: 4px solid var(--pst-color-warning);

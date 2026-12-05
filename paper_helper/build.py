@@ -1,0 +1,413 @@
+"""Build a paper: PDFs, web edition, notebooks, home page and bundle; then its mini-site.
+
+    paper-helper build [ROOT] [--out DIR] [--cache DIR] [--repo OWNER/NAME]
+    paper-helper site [FOLDER] [--out DIR]
+
+`build` reads the paper.toml at ROOT (default: the current directory) and
+writes OUT/<slug>/ (default OUT: ROOT/_build), the tree that a documentation
+site mounts as papers/<slug>/:
+
+- the PDFs of `[[pdf]]`: compiled with the Typst version of `[typst]` (any
+  other fails), the fonts of `font-paths` and no system font, the date of the
+  commit as creation date, so that a commit always gives the same bytes; or
+  copied from a stored file, checked by its sha256;
+- `report.md`, the web edition as a MyST page (paper-helper web-to-sphinx),
+  after `paper-helper check` unless `[web].check = false`;
+- the notebooks of `[[notebooks]]`, stored or executed, stamped with the
+  version of the package of `[stamp]` that `uv.lock` pins;
+- `index.md`, the home page: `site/index.md` (with the other files of `site/`),
+  or one made from paper.toml; a hidden toctree is added if it has none;
+- `paper.toml`, with a `[build]` table: commit, versions of the tools, pages.
+
+and OUT/<slug>-bundle.zip, the same tree in a zip whose bytes depend only on
+its content and the commit. The build takes the working tree, and warns when
+it has changes: a published build comes from a clean checkout.
+
+`site` turns a built paper (default: the only folder of ROOT/_build that holds
+a paper.toml) into its mini-site, OUT (default: ROOT/_build/site), with a
+throwaway Sphinx project: the paper repository has no conf.py. It needs the
+`site` extra of paper-helper, and pandoc when there are notebooks.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import zipfile
+from dataclasses import dataclass
+from pathlib import Path
+
+from paper_helper import __version__, check, manifest, notebooks, typst, web_to_sphinx
+
+GITHUB = re.compile(r"github\.com[:/]([A-Za-z0-9-]+/[A-Za-z0-9._-]+?)(?:\.git)?/?$")
+LAYER_VERSION = re.compile(r"// Version (\d+\.\d+\.\d+)")
+STAMP_INPUT = "paper-helper-stamp"  # sys.inputs entry: a template may print the pinned version in its PDF
+
+
+class BuildError(Exception):
+    """The paper cannot be built: the message says why."""
+
+
+@dataclass
+class Facts:
+    repo: str
+    sha: str
+    timestamp: int
+    dirty: bool
+
+
+@dataclass
+class Built:
+    folder: Path
+    bundle: Path
+    sha256: str
+
+
+# --------------------------------------------------------------------------
+# Facts
+# --------------------------------------------------------------------------
+
+
+def git(root: Path, *args: str) -> str:
+    done = subprocess.run(["git", *args], cwd=root, capture_output=True, text=True, encoding="utf-8")
+    if done.returncode != 0:
+        raise BuildError(f"git {' '.join(args)} in {root}: {done.stderr.strip()}")
+    return done.stdout.strip()
+
+
+def facts_of(root: Path, repo: str | None) -> Facts:
+    try:
+        sha = git(root, "rev-parse", "HEAD")
+    except BuildError as e:
+        raise BuildError(f"{root} is not a git checkout with a commit: the build records the commit it comes from") from e
+    timestamp = int(git(root, "log", "-1", "--format=%ct", "HEAD"))
+    dirty = bool(git(root, "status", "--porcelain", "--", "."))
+    if repo is None:
+        origin = subprocess.run(["git", "remote", "get-url", "origin"], cwd=root, capture_output=True, text=True)
+        m = GITHUB.search(origin.stdout.strip()) if origin.returncode == 0 else None
+        repo = m[1] if m else os.environ.get("GITHUB_REPOSITORY") or "local/" + re.sub(r"[^A-Za-z0-9._-]", "-", root.name)
+    if not manifest.REPO.fullmatch(repo):
+        raise BuildError(f"repository {repo!r} is not OWNER/NAME")
+    return Facts(repo=repo, sha=sha, timestamp=timestamp, dirty=dirty)
+
+
+def layer_version(root: Path, paper: manifest.Paper) -> str | None:
+    web = root / paper.typst.layer / "web.typ" if paper.typst else None
+    if web is None or not web.is_file():
+        return None
+    m = LAYER_VERSION.search(web.read_text(encoding="utf-8")[:2000])
+    return m[1] if m else None
+
+
+def pinned_stamp(root: Path, paper: manifest.Paper) -> manifest.Locked | None:
+    if paper.stamp is None:
+        return None
+    lock = root / "uv.lock"
+    if not lock.is_file():
+        raise BuildError(f"[stamp] names {paper.stamp!r}, but there is no uv.lock in {root}")
+    try:
+        return manifest.locked(lock, paper.stamp)
+    except manifest.ManifestError as e:
+        raise BuildError(str(e)) from e
+
+
+# --------------------------------------------------------------------------
+# Steps
+# --------------------------------------------------------------------------
+
+
+def sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def build_pdfs(paper: manifest.Paper, root: Path, dest: Path, options: typst.Options | None) -> None:
+    for pdf in paper.pdfs:
+        target = dest / pdf.name
+        if pdf.stored:
+            source = root / pdf.file
+            if not source.is_file():
+                raise BuildError(f"stored PDF {pdf.file} not found")
+            found = sha256(source)
+            if found != pdf.sha256:
+                raise BuildError(f"{pdf.file} has sha256 {found}, paper.toml says {pdf.sha256}")
+            shutil.copyfile(source, target)
+            print(f"  {pdf.name}: stored {pdf.file}, sha256 checked")
+            continue
+        done = typst.compile(root / pdf.entry, target, "pdf", options)
+        if not done.ok:
+            raise BuildError(f"compiling {pdf.entry} failed:\n{done.report}")
+        print(f"  {pdf.name}: compiled from {pdf.entry}, {target.stat().st_size // 1024} KiB")
+        if done.report:
+            print("    " + done.report.replace("\n", "\n    "))
+
+
+def build_web(paper: manifest.Paper, root: Path, dest: Path, options: typst.Options, work: Path, banner: str) -> None:
+    web = paper.web
+    if web.format != "html":
+        raise BuildError('a multi-page web edition (format = "bundle") is not supported by this version of paper-helper')
+    css = root / paper.typst.layer / web_to_sphinx.CONTENT_CSS
+    if not css.is_file():
+        raise BuildError(f"{css.relative_to(root).as_posix()} not found: [typst].layer names the folder of the vendored layer")
+    html = work / "web.html"
+    if web.check is False:
+        done = typst.compile(root / web.entry, html, "html", options)
+        if not done.ok:
+            raise BuildError(f"compiling {web.entry} failed:\n{done.report}")
+    else:
+        args = argparse.Namespace(entry=str(root / web.entry), format="html", options=options)
+        report = check.build_report(args, html)
+        for w in report["warnings"]:
+            print(f"    warning: {w}")
+        for e in report["errors"]:
+            print(f"    ERROR: {e}")
+        if report["errors"] or (web.check == "strict" and report["warnings"]):
+            raise BuildError(f"paper-helper check failed on {web.entry}" + (" (strict)" if not report["errors"] else ""))
+    page = web_to_sphinx.convert(html.read_text(encoding="utf-8"), web.title, css.read_text(encoding="utf-8"), banner)
+    (dest / "report.md").write_text(page, encoding="utf-8", newline="\n")
+    print(f"  report.md: web edition of {web.entry}, {len(page) // 1024} KiB")
+
+
+ID_LINKS = {
+    "hal": "https://hal.science/{}",
+    "arxiv": "https://arxiv.org/abs/{}",
+    "doi": "https://doi.org/{}",
+    "swh": "https://archive.softwareheritage.org/{}",
+}
+ID_NAMES = {"hal": "HAL", "arxiv": "arXiv", "doi": "DOI", "swh": "Software Heritage"}
+
+
+def toctree(pages: list[str]) -> str:
+    return "```{toctree}\n:hidden:\n\n" + "".join(f"{p}\n" for p in pages) + "```\n"
+
+
+def generated_home(paper: manifest.Paper, documents: list[tuple[str, str]]) -> str:
+    authors = ", ".join(a.name for a in paper.authors)
+    lines = [f"# {paper.title}\n", f"{authors}, {paper.year}.\n"]
+    items = [f'- <a href="{pdf.name}">{pdf.label}</a>' for pdf in paper.pdfs]
+    items += [f"- {{doc}}`{label} <{doc}>`" for doc, label in documents]
+    items += [f"- {ID_NAMES[k]}: [{v}]({ID_LINKS[k].format(v)})" for k, v in paper.ids.items()]
+    lines.append("\n".join(items) + "\n")
+    lines.append(toctree([f"{label} <{doc}>" for doc, label in documents]))
+    return "\n".join(lines)
+
+
+def build_home(paper: manifest.Paper, root: Path, dest: Path, documents: list[tuple[str, str]]) -> None:
+    site = root / "site"
+    index = site / "index.md"
+    if index.is_file():
+        for f in sorted(site.rglob("*")):
+            if f.is_file() and f != index:
+                target = dest / f.relative_to(site)
+                if target.exists():
+                    raise BuildError(f"site/{f.relative_to(site).as_posix()} would overwrite a built file")
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(f, target)
+        text = index.read_text(encoding="utf-8")
+        if "{toctree}" not in text:
+            text = text.rstrip("\n") + "\n\n" + toctree([f"{label} <{doc}>" for doc, label in documents])
+        origin = "site/index.md"
+    else:
+        text, origin = generated_home(paper, documents), "made from paper.toml"
+    (dest / "index.md").write_text(text, encoding="utf-8", newline="\n")
+    print(f"  index.md: {origin}")
+
+
+def toml_value(value) -> str:
+    if isinstance(value, (list, tuple)):
+        return "[" + ", ".join(toml_value(v) for v in value) + "]"
+    if isinstance(value, int):
+        return str(value)
+    return json.dumps(value, ensure_ascii=False)
+
+
+def write_manifest(root: Path, dest: Path, build: dict) -> None:
+    text = (root / "paper.toml").read_text(encoding="utf-8").rstrip("\n")
+    table = "\n".join(f"{k} = {toml_value(v)}" for k, v in build.items() if v is not None)
+    (dest / "paper.toml").write_text(f"{text}\n\n# Added by paper-helper build.\n[build]\n{table}\n",
+                                     encoding="utf-8", newline="\n")
+    manifest.load_paper(dest / "paper.toml", bundle=True)  # what a site will read
+
+
+def write_zip(folder: Path, target: Path, timestamp: int) -> str:
+    """A zip of folder, under its own name, whose bytes depend only on the files and the timestamp."""
+    date = time.gmtime(max(timestamp, 315532800))[:6]  # zip dates start in 1980
+    files = sorted((p.relative_to(folder).as_posix(), p) for p in folder.rglob("*") if p.is_file())
+    with zipfile.ZipFile(target, "w") as z:
+        for rel, path in files:
+            info = zipfile.ZipInfo(f"{folder.name}/{rel}", date_time=date)
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = 0o644 << 16
+            info.create_system = 3  # Unix, whatever the machine
+            z.writestr(info, path.read_bytes(), compresslevel=9)
+    return sha256(target)
+
+
+# --------------------------------------------------------------------------
+# build
+# --------------------------------------------------------------------------
+
+
+def build(root: Path, out: Path, cache: Path, repo: str | None = None) -> Built:
+    root = root.resolve()
+    try:
+        paper = manifest.load_paper(root / "paper.toml")
+    except manifest.ManifestError as e:
+        raise BuildError(str(e)) from e
+    facts = facts_of(root, repo)
+    typst_version = None
+    if paper.typst is not None:
+        try:
+            typst_version = typst.require_version(paper.typst.version)
+        except typst.TypstError as e:
+            raise BuildError(str(e)) from e
+    pinned = pinned_stamp(root, paper)
+    stamp = f"{paper.stamp} {pinned.pinned}" if pinned else None
+    print(f"{paper.slug}: {facts.repo}@{facts.sha[:7]}" + (f", typst {typst_version}" if typst_version else "")
+          + (f", {stamp}" if stamp else ""))
+    if facts.dirty:
+        print("  warning: the working tree has changes: they are built, but the bundle names the commit")
+
+    dest = out / paper.slug
+    shutil.rmtree(dest, ignore_errors=True)
+    dest.mkdir(parents=True)
+    options = None
+    if paper.typst is not None:
+        options = typst.Options(root=root, font_paths=[root / fp for fp in paper.typst.font_paths],
+                                inputs={STAMP_INPUT: stamp} if stamp else {}, ignore_system_fonts=True,
+                                creation_timestamp=facts.timestamp)
+    build_pdfs(paper, root, dest, options)
+
+    documents: list[tuple[str, str]] = []
+    if paper.web is not None:
+        where = f"{facts.repo}@{facts.sha[:7]}"
+        if not facts.repo.startswith("local/"):
+            where = f"[{where}](https://github.com/{facts.repo}/tree/{facts.sha})"
+        banner = f"Web edition built from {where} with Typst {typst_version} and paper-helper {__version__}."
+        with tempfile.TemporaryDirectory(prefix="paper-helper-") as work:
+            build_web(paper, root, dest, options, Path(work), banner)
+        documents.append(("report", paper.web.title or "Web edition"))
+
+    for nb in paper.notebooks:
+        try:
+            origin = notebooks.build_notebook(nb, root, dest, cache, pinned, paper.stamp)
+        except notebooks.NotebookError as e:
+            raise BuildError(str(e)) from e
+        print(f"  {nb.name}.ipynb: {nb.execute}" + (f" ({origin})" if nb.execute == "ci" else ""))
+        documents.append((nb.name, nb.name.replace("_", " ").capitalize()))
+
+    build_home(paper, root, dest, documents)
+    write_manifest(root, dest, {
+        "bundle-format": manifest.BUNDLE_FORMAT,
+        "repo": facts.repo,
+        "sha": facts.sha,
+        "tool": __version__,
+        "typst": typst_version,
+        "layer": layer_version(root, paper),
+        "stamp": pinned.pinned if pinned else None,
+        "pages": ["index"] + [doc for doc, _ in documents],
+    })
+    bundle = out / f"{paper.slug}-bundle.zip"
+    digest = write_zip(dest, bundle, facts.timestamp)
+    print(f"  {bundle.name}: sha256 {digest}")
+    return Built(folder=dest, bundle=bundle, sha256=digest)
+
+
+# --------------------------------------------------------------------------
+# site
+# --------------------------------------------------------------------------
+
+REDIRECT = """<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>{title}</title>
+<meta http-equiv="refresh" content="0; url={target}">{canonical}
+</head><body><p><a href="{target}">{title}</a></p></body></html>
+"""
+
+
+def find_built(out: Path) -> Path:
+    found = sorted(p.parent for p in out.glob("*/paper.toml"))
+    if len(found) != 1:
+        raise BuildError(f"{len(found)} built papers in {out}: name the folder of one")
+    return found[0]
+
+
+def site(folder: Path, out: Path) -> Path:
+    """The mini-site of a built paper, written to out."""
+    try:
+        import sphinx  # noqa: F401
+        import paper_helper.sphinx  # noqa: F401
+    except ImportError as e:
+        raise BuildError(f"the site needs the `site` extra of paper-helper ({e.name} is missing)") from e
+    folder = folder.resolve()
+    try:
+        paper = manifest.load_paper(folder / "paper.toml", bundle=None)
+    except manifest.ManifestError as e:
+        raise BuildError(str(e)) from e
+    if paper.notebooks and shutil.which("pandoc") is None:
+        raise BuildError("pandoc is not on PATH: nbsphinx needs it for the notebooks")
+    with tempfile.TemporaryDirectory(prefix="paper-helper-site-") as tmp:
+        src = Path(tmp) / "src"
+        mounted = src / "papers" / paper.slug
+        shutil.copytree(folder, mounted)
+        target = f"papers/{paper.slug}/index.html"
+        canonical = f'\n<link rel="canonical" href="{paper.canonical}index.html">' if paper.canonical else ""
+        (src / "_root").mkdir()
+        (src / "_root" / "index.html").write_text(
+            REDIRECT.format(title=paper.title, target=target, canonical=canonical), encoding="utf-8", newline="\n")
+        (src / "conf.py").write_text(
+            "from paper_helper.sphinx import standalone_conf\n\n"
+            f"standalone_conf(globals(), {mounted.as_posix()!r})\n"
+            'html_extra_path = ["_root"]\n', encoding="utf-8", newline="\n")
+        shutil.rmtree(out, ignore_errors=True)
+        command = [sys.executable, "-m", "sphinx", "-b", "html", "-q", "-d", str(Path(tmp) / "doctrees"), str(src), str(out)]
+        done = subprocess.run(command)
+        if done.returncode != 0:
+            raise BuildError(f"sphinx-build failed (exit code {done.returncode})")
+    print(f"site of {paper.slug}: {out}")
+    return out
+
+
+# --------------------------------------------------------------------------
+# Command line
+# --------------------------------------------------------------------------
+
+
+def main(argv: list[str] | None = None, prog: str | None = None) -> int:
+    p = argparse.ArgumentParser(prog=prog, description="build a paper: PDFs, web edition, notebooks, home page, bundle")
+    p.add_argument("root", nargs="?", type=Path, default=Path("."), help="the paper (folder of paper.toml)")
+    p.add_argument("--out", type=Path, help="output folder (default: ROOT/_build)")
+    p.add_argument("--cache", type=Path, help="cache of the executed notebooks (default: OUT/cache)")
+    p.add_argument("--repo", help="OWNER/NAME of the repository (default: from the origin remote)")
+    args = p.parse_args(argv)
+    out = args.out or args.root / "_build"
+    try:
+        build(args.root, out, args.cache or out / "cache", args.repo)
+    except BuildError as e:
+        print(f"build: {e}", file=sys.stderr)
+        return 1
+    return 0
+
+
+def site_main(argv: list[str] | None = None, prog: str | None = None) -> int:
+    p = argparse.ArgumentParser(prog=prog, description="the mini-site of a built paper (needs the site extra)")
+    p.add_argument("folder", nargs="?", type=Path, help="a built paper (default: the one in ./_build)")
+    p.add_argument("--out", type=Path, help="output folder (default: _build/site)")
+    args = p.parse_args(argv)
+    try:
+        folder = args.folder or find_built(Path("_build"))
+        site(folder, args.out or folder.parent / "site")
+    except BuildError as e:
+        print(f"site: {e}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

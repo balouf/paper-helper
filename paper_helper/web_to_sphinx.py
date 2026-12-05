@@ -81,12 +81,15 @@ class Page:
     blocks: list[Heading | Raw] = field(default_factory=list)
     short_title: str | None = None
     css: str = ""  # <style> elements, put at the top of the first raw block
+    banner: str = ""  # Markdown, a line under the title (paper-helper build: where the page comes from)
 
     def render(self) -> str:
         out = [NOTICE]
         if self.short_title:
             out.append(f"```{{title}} {self.short_title}\n```\n")
         out.append(f"# {self.title}\n")
+        if self.banner:
+            out.append(f"```{{container}} paper-helper-banner\n{self.banner}\n```\n")
         css = self.css
         for block in self.blocks:
             if isinstance(block, Heading):
@@ -206,9 +209,11 @@ def style_of(css: str) -> str:
     return f"<style>\n{css.strip()}\n</style>" if css.strip() else ""
 
 
-def convert(html: str, title: str | None = None, css: str = "") -> str:
+def convert(html: str, title: str | None = None, css: str = "", banner: str = "") -> str:
     """The MyST page of an HTML article; css is the text of the content stylesheet to inline."""
-    return article_page(BeautifulSoup(html, "html.parser"), title, style_of(css)).render()
+    page = article_page(BeautifulSoup(html, "html.parser"), title, style_of(css))
+    page.banner = banner
+    return page.render()
 
 
 def compile_html(entry: Path, options: typst.Options) -> tuple[str, Path | None]:

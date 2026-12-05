@@ -206,7 +206,8 @@ def test_config_errors(setup, capsys):
 def typst_setup(setup):
     """The paper folder holds the article example, with a margin note and private comments."""
     private, paper, remote = setup
-    shutil.copytree(REPO / "examples" / "article", paper, dirs_exist_ok=True)
+    shutil.copytree(REPO / "examples" / "article", paper, dirs_exist_ok=True,
+                    ignore=shutil.ignore_patterns(".venv", "_build"))
     body = paper / "body.typ"
     body.write_text("#let anote(..args) = none\n" + body.read_text(encoding="utf-8")
                     + "\n// the secret reviewer comment\n#anote[check with the venue]\n//! Public remark.\n",

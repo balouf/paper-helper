@@ -17,6 +17,7 @@ from paper_helper import export
 
 REPO = Path(__file__).resolve().parent.parent
 LAYER = REPO / "paper_helper" / "layer"
+LOCAL = shutil.ignore_patterns(".venv", "_build")  # what a local build leaves in an example
 
 clean = export.clean_typst
 
@@ -86,7 +87,7 @@ def compile_bytes(entry: Path, root: Path, fmt: str, out: Path) -> bytes:
 def test_cleaned_examples_build_the_same(example: str, entries, tmp_path: Path):
     """Removing the comments of a whole project changes no byte of its editions."""
     a, b = tmp_path / "a", tmp_path / "b"
-    shutil.copytree(REPO / "examples", a / "examples")
+    shutil.copytree(REPO / "examples", a / "examples", ignore=LOCAL)
     shutil.copytree(LAYER, a / "paper_helper" / "layer")  # the torture test reads the layer directly
     shutil.copytree(a, b)
     removed = 0
@@ -113,7 +114,7 @@ def private(tmp_path: Path) -> Path:
     """A private repository holding the article example, a note file and an export.toml."""
     repo = tmp_path / "private"
     paper = repo / "paper"
-    shutil.copytree(REPO / "examples" / "article", paper)
+    shutil.copytree(REPO / "examples" / "article", paper, ignore=LOCAL)
     (paper / "notes.md").write_text("Reviewer 2 is wrong.\n", encoding="utf-8")
     body = paper / "body.typ"
     # A margin note must render nothing for the invariance to hold.

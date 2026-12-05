@@ -74,6 +74,9 @@ def key_value(text: str) -> str:
 
 
 def options_of(args: argparse.Namespace) -> typst.Options:
+    """The options of the command line, unless a caller (paper-helper build) gives its own as `args.options`."""
+    if getattr(args, "options", None) is not None:
+        return args.options
     return typst.Options(root=args.root, font_paths=args.font_path, inputs=dict(p.split("=", 1) for p in args.input))
 
 

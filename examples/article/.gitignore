@@ -1,0 +1,7 @@
+# paper-helper build
+_build/
+
+# Python
+.venv/
+__pycache__/
+.ipynb_checkpoints/
