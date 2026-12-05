@@ -26,14 +26,14 @@ from __future__ import annotations
 import argparse
 import json
 import re
-import shutil
-import subprocess
 import sys
 import tempfile
 from collections import Counter
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urldefrag
+
+from paper_helper import typst
 
 # Elements whose loss costs nothing: they hold no content.
 BENIGN = {"h", "v", "pagebreak", "colbreak", "page", "parbreak", "linebreak"}
@@ -60,7 +60,6 @@ CENSUS_EXPR = """(
   citations: query(cite).len(),
 )"""
 
-DIAGNOSTIC = re.compile(r"^(?P<where>.*?):(?P<line>\d+):(?P<col>\d+): (?P<level>warning|error): (?P<message>.*)$")
 IGNORED = re.compile(r"^(?P<what>.+?) (?:set rule )?was ignored during (?P<stage>HTML|MathML) export")
 
 
@@ -68,40 +67,28 @@ IGNORED = re.compile(r"^(?P<what>.+?) (?:set rule )?was ignored during (?P<stage
 # Typst
 # ---------------------------------------------------------------------------
 
-def typst_args(args: argparse.Namespace) -> list[str]:
-    out: list[str] = []
-    if args.root:
-        out += ["--root", args.root]
-    for path in args.font_path:
-        out += ["--font-path", path]
-    for pair in args.input:
-        out += ["--input", pair]
-    return out
+def key_value(text: str) -> str:
+    if "=" not in text:
+        raise argparse.ArgumentTypeError(f"{text!r} is not KEY=VALUE")
+    return text
+
+
+def options_of(args: argparse.Namespace) -> typst.Options:
+    return typst.Options(root=args.root, font_paths=args.font_path, inputs=dict(p.split("=", 1) for p in args.input))
 
 
 def compile_entry(args: argparse.Namespace, out: Path) -> tuple[int, list[dict]]:
-    features = "html,bundle" if args.format == "bundle" else "html"
-    cmd = ["typst", "compile", "--features", features, "--format", args.format, "--diagnostic-format", "short"]
-    cmd += typst_args(args) + [args.entry, str(out)]
-    done = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8")
-    return done.returncode, parse_diagnostics(done.stderr)
+    done = typst.compile(args.entry, out, args.format, options_of(args))
+    return done.returncode, classify(done.diagnostics)
 
 
-def parse_diagnostics(stderr: str) -> list[dict]:
+def classify(diagnostics: list[typst.Diagnostic]) -> list[dict]:
     """Classify each diagnostic as error / dropped / benign / other."""
     found = []
-    for line in stderr.splitlines():
-        m = DIAGNOSTIC.match(line.strip())
-        if not m:
-            # Diagnostics without a position ("error: file not found ...").
-            m2 = re.match(r"^(warning|error): (.*)$", line.strip())
-            if m2 and "under active development" not in m2[2] and "export is experimental" not in m2[2]:
-                found.append({"class": "error" if m2[1] == "error" else "other", "where": "", "line": 0, "message": m2[2]})
-            continue
-        where = re.sub(r"^\\\\\?\\", "", m["where"])
-        item = {"where": where, "line": int(m["line"]), "message": m["message"]}
-        ignored = IGNORED.match(m["message"])
-        if m["level"] == "error":
+    for d in diagnostics:
+        item: dict = {"where": d.where, "line": d.line, "message": d.message}
+        ignored = IGNORED.match(d.message) if d.where else None
+        if d.level == "error":
             item["class"] = "error"
         elif ignored:
             what = ignored["what"].split()[-1]
@@ -113,14 +100,11 @@ def parse_diagnostics(stderr: str) -> list[dict]:
     return found
 
 
-def census_of_source(args: argparse.Namespace, target: str) -> dict | None:
-    features = "html,bundle" if target == "bundle" else "html"
-    cmd = ["typst", "eval", "--features", features, "--target", target, "--in", args.entry]
-    cmd += typst_args(args) + [CENSUS_EXPR]
-    done = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8")
-    if done.returncode != 0:
+def census_of_source(args: argparse.Namespace, fmt: str) -> dict | None:
+    try:
+        raw = typst.evaluate(CENSUS_EXPR, args.entry, fmt, options_of(args))
+    except typst.TypstError:
         return None
-    raw = json.loads(done.stdout)
     kinds = Counter(raw.pop("figures"))
     raw["figures"] = sum(kinds.values())
     raw["figure-kinds"] = dict(sorted(kinds.items()))
@@ -367,15 +351,18 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
     p.add_argument("--format", choices=["html", "bundle"], default="html")
     p.add_argument("--root", help="project root, passed to typst")
     p.add_argument("--font-path", action="append", default=[], help="extra font directory, passed to typst")
-    p.add_argument("--input", action="append", default=[], metavar="KEY=VALUE", help="sys.inputs entry, passed to typst")
+    p.add_argument("--input", action="append", default=[], type=key_value, metavar="KEY=VALUE",
+                   help="sys.inputs entry, passed to typst")
     p.add_argument("--out", help="keep the compiled output here (a file for html, a directory for bundle)")
     p.add_argument("--json", action="store_true", help="print the report as JSON")
     p.add_argument("--strict", action="store_true", help="exit 1 on warnings too")
     args = p.parse_args(argv)
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8")
-    if shutil.which("typst") is None:
-        print("typst not found on PATH", file=sys.stderr)
+    try:
+        typst.executable()
+    except typst.TypstError as e:
+        print(e, file=sys.stderr)
         return 2
 
     with tempfile.TemporaryDirectory() as tmp:

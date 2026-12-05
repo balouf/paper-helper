@@ -39,7 +39,6 @@ import fnmatch
 import hashlib
 import io
 import json
-import os
 import re
 import shutil
 import subprocess
@@ -49,6 +48,8 @@ import tempfile
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
+
+from paper_helper import typst
 
 TOOL = "paper-helper export 1"
 PROVENANCE = "PROVENANCE.toml"
@@ -482,8 +483,8 @@ def load_config(path: Path) -> Config:
 # --------------------------------------------------------------------------
 
 
-def run(cmd: list[str | Path], cwd: Path | None = None, env: dict | None = None) -> subprocess.CompletedProcess:
-    return subprocess.run([str(c) for c in cmd], cwd=cwd, env=env, capture_output=True)
+def run(cmd: list[str | Path], cwd: Path | None = None) -> subprocess.CompletedProcess:
+    return subprocess.run([str(c) for c in cmd], cwd=cwd, capture_output=True)
 
 
 def git(args: list[str], cwd: Path) -> str:
@@ -529,33 +530,18 @@ def checkout(cfg: Config, rev: str | None, dest: Path) -> tuple[Path, dict]:
 
 
 def typst_version() -> str:
-    done = run(["typst", "--version"])
-    if done.returncode:
-        raise ExportError("typst is not on PATH")
-    return done.stdout.decode().split()[1]
+    try:
+        return typst.version()
+    except typst.TypstError as e:
+        raise ExportError(str(e)) from e
 
 
 def compile_entry(entry: Entry, root: Path, font_root: Path, cfg: Config, out: Path, deps: Path | None = None) -> None:
-    cmd: list[str | Path] = ["typst", "compile", "--root", root, "--format", entry.format, "--diagnostic-format", "short"]
-    if entry.format == "html":
-        cmd += ["--features", "html"]
-    for fp in cfg.font_paths:
-        cmd += ["--font-path", font_root / fp]
-    for k, v in entry.inputs.items():
-        cmd += ["--input", f"{k}={v}"]
-    if deps is not None:
-        cmd += ["--deps", deps, "--deps-format", "json"]
-    cmd += [root / entry.file, out]
-    env = os.environ | {"SOURCE_DATE_EPOCH": "0"}
-    done = run(cmd, env=env)
-    if done.returncode:
-        raise ExportError(f"compiling {entry.file} ({entry.format}) in {root} failed:\n{done.stderr.decode(errors='replace')}")
-
-
-def normalize(p: str) -> Path:
-    if p.startswith("\\\\?\\"):
-        p = p[4:]
-    return Path(p).resolve()
+    options = typst.Options(root=root, font_paths=[font_root / fp for fp in cfg.font_paths], inputs=entry.inputs,
+                            creation_timestamp=0)
+    done = typst.compile(root / entry.file, out, entry.format, options, deps=deps)
+    if not done.ok:
+        raise ExportError(f"compiling {entry.file} ({entry.format}) in {root} failed:\n{done.stderr}")
 
 
 def select_files(cfg: Config, root: Path, work: Path) -> tuple[list[str], dict[str, Path]]:
@@ -567,8 +553,7 @@ def select_files(cfg: Config, root: Path, work: Path) -> tuple[list[str], dict[s
         out = work / f"orig-{k}.{entry.format}"
         deps = work / f"deps-{k}.json"
         compile_entry(entry, root, root, cfg, out, deps)
-        for p in json.loads(deps.read_text(encoding="utf-8"))["inputs"]:
-            path = normalize(p)
+        for path in typst.read_deps(deps):
             if is_within(path, root) and not any(is_within(path, f) for f in fonts):
                 files.add(path.relative_to(root).as_posix())
         outputs[entry.file + ":" + entry.format] = out
