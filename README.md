@@ -1,22 +1,26 @@
-# Typst Thesis Web
+# Paper Helper
 
-A web edition for academic documents written in [Typst](https://typst.app/): a paper
-becomes one self-contained HTML page, a thesis becomes a searchable site, **without
-touching the sections**. Mathematics is native MathML. The same output packages as an
-EPUB book.
+Tools for academic documents written in [Typst](https://typst.app/). First, a
+web edition: a paper becomes one self-contained HTML page, a thesis becomes a
+searchable site, **without touching the sections**. Mathematics is native MathML. The
+same output packages as an EPUB book. Then what a published paper needs around it:
+public sources derived from a private repository, checked to build the same editions.
 
-**[Read the guide](https://balouf.github.io/typst-thesis-web/)**
+**[Read the guide](https://balouf.github.io/paper-helper/)**
 
 The repository holds:
 
-- `lib/` — the web layer you copy into your project: `web.typ` (show rules and page
-  functions), `web-content.css` and `web.css`, `web.js` for multi-page sites, and
-  `epub.py`, which turns a built page or site into an EPUB;
-- `tools/check.py` — compiles a web edition and reports what did not reach the HTML;
-- `tools/export.py` — derives the public sources of a paper from a private repository:
-  the files Typst reads, without comments or margin notes, checked to build the same
-  PDF and HTML, written into a folder of a public repository (see
-  [`examples/export.toml`](examples/export.toml));
+- `paper_helper/layer/` — the web layer you copy into your project: `web.typ` (show
+  rules and page functions), `web-content.css` and `web.css`, `web.js` for multi-page
+  sites, and `epub.py`, which turns a built page or site into an EPUB;
+- `paper_helper/` — the `paper-helper` command:
+  - `paper-helper check` compiles a web edition and reports what did not reach the HTML;
+  - `paper-helper sync` copies the layer into a project, or refreshes a copy;
+  - `paper-helper head` moves styles and metadata from `<body>` to `<head>`;
+  - `paper-helper export` derives the public sources of a paper from a private
+    repository: the files Typst reads, without comments or margin notes, checked to
+    build the same PDF and HTML, written into a folder of a public repository (see
+    [`examples/export.toml`](examples/export.toml));
 - `examples/` — a paper and a bilingual thesis, ready to copy;
 - `src/` — the guide, which also covers LaTeX conversion, bilingual PDF output and
   GitHub Pages deployment.
@@ -30,10 +34,16 @@ It targets **Typst 0.15.1**. HTML export is still experimental in Typst: pin the
 
 ## Quick start
 
+Install the command with [uv](https://docs.astral.sh/uv/) (add `@<tag>` to pin a
+version):
+
+```bash
+uv tool install git+https://github.com/balouf/paper-helper
+```
+
 ### A paper, as one page
 
-1. Copy `lib/web.typ`, `lib/web-content.css` and `lib/web.css` into a `web/` folder of
-   your project.
+1. Copy the layer into a `web/` folder of your project: `paper-helper sync web/`.
 2. Write a `web.typ` entry next to your PDF entry file, on the model of
    [`examples/article/web.typ`](examples/article/web.typ): your content rules, then
    `#show: web-rules`, then `#show: article.with(...)`, then the same `#include`s.
@@ -41,7 +51,7 @@ It targets **Typst 0.15.1**. HTML export is still experimental in Typst: pin the
 
    ```bash
    typst compile --features html web.typ paper.html
-   uv run tools/check.py web.typ
+   paper-helper check web.typ
    ```
 
 ### A thesis, as a site
@@ -52,15 +62,15 @@ It targets **Typst 0.15.1**. HTML export is still experimental in Typst: pin the
 3. Run `typst compile main.typ` for the PDF, `uv run web/build.py` for the site, its
    PDFs and its EPUBs.
 
-The [guide](https://balouf.github.io/typst-thesis-web/) explains each step, and the one
+The [guide](https://balouf.github.io/paper-helper/) explains each step, and the one
 rule that matters: the order of the show rules in a web entry file.
 
 ## Development
 
 ```bash
-uv run --with pytest pytest -q   # compiles the examples and checks their output
-EPUBCHECK=path/to/epubcheck.jar uv run --with pytest pytest -q   # also validates the EPUBs
-uv run tools/sync.py             # refreshes the copies of lib/ kept in examples/
+uv run pytest -q                 # compiles the examples and checks their output
+EPUBCHECK=path/to/epubcheck.jar uv run pytest -q   # also validates the EPUBs
+uv run paper-helper sync         # refreshes the copies of the layer kept in examples/
 ```
 
 ## License

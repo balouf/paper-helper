@@ -4,7 +4,7 @@
 // Same body as main.typ, no layout template. Order: rules that replace
 // elements, then web-rules, then rules that return `it`.
 
-#import "../../lib/web.typ": article, web-rules
+#import "../../paper_helper/layer/web.typ": article, web-rules
 #import "template.typ": content-rules, counter-rules
 
 #show: content-rules

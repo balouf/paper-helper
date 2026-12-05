@@ -4,7 +4,7 @@
 //   uv run web/epub.py paper.html -o paper.epub
 //
 // Same sections as main.typ. No layout template: the web layer (web/web.typ, a
-// vendored copy of typst-thesis-web) supplies headings, title block and figure
+// vendored copy from paper-helper) supplies headings, title block and figure
 // handling. Order matters: rules that replace elements, then web-rules.
 
 #import "web/web.typ": article, web-rules

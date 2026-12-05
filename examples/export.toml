@@ -1,4 +1,4 @@
-# Export of the public sources of a paper, read by tools/export.py.
+# Export of the public sources of a paper, read by `paper-helper export`.
 #
 # Put this file in the private repository of the paper (usually in the folder of
 # the paper itself, which keeps it out of the export: it is not a file Typst

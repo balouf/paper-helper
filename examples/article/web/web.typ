@@ -1,5 +1,5 @@
 // web.typ — web export layer (HTML and bundle targets) for Typst documents.
-// Source: https://github.com/balouf/typst-thesis-web (MIT)
+// Source: https://github.com/balouf/paper-helper (MIT)
 // Version 0.5.0 (2026-11-13), checked with Typst 0.15.1.
 // Vendored copy: keep it unmodified and list local patches below.
 //   Local patches: none.

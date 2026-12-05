@@ -1,10 +1,10 @@
 """Compile the examples and check that nothing is lost on the way to HTML.
 
-    uv run --with pytest pytest -q
+    uv run pytest -q
 
 Needs `typst` on PATH. HTML export is experimental and its output may change
 between Typst versions: these tests are what tells us when it does. The
-expected numbers are the census of each example's output (see tools/check.py).
+expected numbers are the census of each example's output (see paper_helper/check.py).
 
 The EPUB editions are also run through EPUBCheck when the environment variable
 EPUBCHECK holds the path of epubcheck.jar (and `java` is on PATH).
@@ -12,7 +12,6 @@ EPUBCHECK holds the path of epubcheck.jar (and `java` is on PATH).
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import os
 import re
@@ -25,10 +24,13 @@ from pathlib import Path
 
 import pytest
 
-REPO = Path(__file__).resolve().parent.parent
-TOOLS = REPO / "tools"
+from paper_helper import head
 
-# name: (working directory, arguments of check.py, expected census of the output)
+REPO = Path(__file__).resolve().parent.parent
+LAYER = REPO / "paper_helper" / "layer"
+CLI = [sys.executable, "-m", "paper_helper"]
+
+# name: (working directory, arguments of `paper-helper check`, expected census of the output)
 EXAMPLES = {
     "article": (
         "examples/article",
@@ -74,7 +76,7 @@ def run(cmd: list[str], cwd: str) -> subprocess.CompletedProcess:
 def test_web_edition_loses_nothing(name: str, tmp_path: Path):
     cwd, args, expected = EXAMPLES[name]
     out = tmp_path / ("site" if "bundle" in args else "out.html")
-    done = run([sys.executable, str(TOOLS / "check.py"), *args, "--json", "--out", str(out)], cwd)
+    done = run([*CLI, "check", *args, "--json", "--out", str(out)], cwd)
     report = json.loads(done.stdout)
     assert report["errors"] == []
     assert report["warnings"] == []
@@ -131,7 +133,7 @@ def test_heading_ids_and_emails(tmp_path: Path):
 def test_content_stylesheet_is_embeddable():
     """web-content.css must work inside another site: every rule is scoped to
     .typst, or names something only Typst or web.typ emits."""
-    css = re.sub(r"/\*.*?\*/", "", (REPO / "lib" / "web-content.css").read_text(encoding="utf-8"), flags=re.S)
+    css = re.sub(r"/\*.*?\*/", "", (LAYER / "web-content.css").read_text(encoding="utf-8"), flags=re.S)
     css = re.sub(r"@media[^{]*\{", "", css)
     allowed = (":where(.typst) ", ".article-header ", 'section[role="doc-endnotes"]', '[role="doc-backlink"]')
     selectors = []
@@ -162,7 +164,7 @@ def make_book(name: str, tmp_path: Path) -> Path:
     assert done.returncode == 0, done.stderr
     book = tmp_path / f"{name}.epub"
     done = subprocess.run(
-        [sys.executable, str(REPO / "lib" / "epub.py"), str(tmp_path / out), "-o", str(book)],
+        [sys.executable, str(LAYER / "epub.py"), str(tmp_path / out), "-o", str(book)],
         capture_output=True, text=True, encoding="utf-8", env={**os.environ, "SOURCE_DATE_EPOCH": "0"},
     )
     assert done.returncode == 0, done.stderr
@@ -224,10 +226,7 @@ def test_epub_edition_passes_epubcheck(name: str, tmp_path: Path):
 
 
 def test_head_tool(tmp_path: Path):
-    """tools/head.py moves the stylesheet to <head> and nothing else."""
-    spec = importlib.util.spec_from_file_location("head", TOOLS / "head.py")
-    head = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(head)
+    """paper_helper/head.py moves the stylesheet to <head> and nothing else."""
     out = tmp_path / "torture.html"
     done = run(["typst", "compile", "--root", ".", "--features", "html", "examples/torture/web.typ", str(out)], ".")
     assert done.returncode == 0, done.stderr
@@ -243,10 +242,10 @@ def test_head_tool(tmp_path: Path):
 
 
 def test_layer_files_share_a_version():
-    version = re.search(r"// Version (\S+)", (REPO / "lib" / "web.typ").read_text(encoding="utf-8"))[1]
-    assert f"Version {version} " in (REPO / "lib" / "epub.py").read_text(encoding="utf-8")
+    version = re.search(r"// Version (\S+)", (LAYER / "web.typ").read_text(encoding="utf-8"))[1]
+    assert f"Version {version} " in (LAYER / "epub.py").read_text(encoding="utf-8")
 
 
 def test_vendored_copies_are_current():
-    done = run([sys.executable, str(TOOLS / "sync.py"), "--check"], ".")
+    done = run([*CLI, "sync", "--check"], ".")
     assert done.returncode == 0, done.stdout

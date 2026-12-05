@@ -1,11 +1,7 @@
-# /// script
-# requires-python = ">=3.11"
-# dependencies = []
-# ///
 """Check a Typst web edition: did anything get lost on the way to HTML?
 
-    uv run tools/check.py web.typ [--root DIR] [--font-path DIR] [--input k=v]
-    uv run tools/check.py site.typ --format bundle
+    paper-helper check web.typ [--root DIR] [--font-path DIR] [--input k=v]
+    paper-helper check site.typ --format bundle
 
 The script compiles the entry (HTML or bundle) and reports, in order of trust:
 
@@ -365,8 +361,8 @@ def print_report(r: dict) -> None:
     print("  => " + ("FAILED" if r["errors"] else "ok" + (f", {len(r['warnings'])} warning(s)" if r["warnings"] else "")))
 
 
-def main() -> int:
-    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+def main(argv: list[str] | None = None, prog: str | None = None) -> int:
+    p = argparse.ArgumentParser(prog=prog, description=__doc__.splitlines()[0])
     p.add_argument("entry", help="web entry file (.typ)")
     p.add_argument("--format", choices=["html", "bundle"], default="html")
     p.add_argument("--root", help="project root, passed to typst")
@@ -375,7 +371,7 @@ def main() -> int:
     p.add_argument("--out", help="keep the compiled output here (a file for html, a directory for bundle)")
     p.add_argument("--json", action="store_true", help="print the report as JSON")
     p.add_argument("--strict", action="store_true", help="exit 1 on warnings too")
-    args = p.parse_args()
+    args = p.parse_args(argv)
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8")
     if shutil.which("typst") is None:

@@ -44,4 +44,8 @@ jobs:
           echo "EPUBCHECK=$RUNNER_TEMP/epubcheck-${EPUBCHECK_VERSION}/epubcheck.jar" >> "$GITHUB_ENV"
 
       - name: Compile the examples and check their output
-        run: uv run --with pytest pytest -q
+        run: uv run pytest -q
+
+      - name: Run the command as a tool, from another folder
+        working-directory: ${{ runner.temp }}
+        run: uvx --from "$GITHUB_WORKSPACE" paper-helper check "$GITHUB_WORKSPACE/examples/article/web.typ"

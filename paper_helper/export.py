@@ -1,18 +1,15 @@
-# /// script
-# requires-python = ">=3.11"
-# dependencies = []
-# ///
 """Export the public Typst sources of a paper from a private repository.
 
-    uv run tools/export.py [CONFIG] [--rev REV] [--dry-run] [--force]
-    uv run tools/export.py --clean FILE.typ [--strip-call NAME]   # print FILE, cleaned
+    paper-helper export [CONFIG] [--rev REV] [--dry-run] [--force]
+    paper-helper clean FILE.typ [--strip-call NAME]   # print FILE, cleaned
 
 A paper is written in a private repository: comments, margin notes, drafts,
 other venues. Its public sources are the files the compiler reads to build its
 editions, without the comments. This script derives them from a commit and
 writes them into a folder of another repository (the public one), where they
 are reviewed and committed by hand. CONFIG (default `export.toml`) says what to
-build and where to write; see `examples/export.toml`.
+build and where to write; see `examples/export.toml` in the repository of
+paper-helper.
 
 1. the files come from a commit (`git archive`), never from the working tree;
    with no --rev, the folder must have no uncommitted change;
@@ -53,7 +50,7 @@ import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
-TOOL = "export.py 1"
+TOOL = "paper-helper export 1"
 PROVENANCE = "PROVENANCE.toml"
 FORMATS = {"pdf", "html"}
 CONFIG_KEYS = {"slug", "source-name", "root", "target", "font-paths", "extra", "strip-calls", "forbid", "inputs", "entry"}
@@ -694,7 +691,7 @@ def write_target(cfg: Config, clean_root: Path, files: list[str], facts: dict) -
         shutil.copyfile(clean_root / rel, dst)
         hashes[rel] = sha256(dst)
     lines = [
-        "# Written by tools/export.py (typst-thesis-web). Do not edit this folder by hand:",
+        "# Written by paper-helper export. Do not edit this folder by hand:",
         "# change the private sources and export again.",
         f"slug = {toml_str(cfg.slug)}",
         f"source = {toml_str(facts['source'])}",
@@ -753,25 +750,30 @@ def export(cfg: Config, rev: str | None, dry_run: bool, force: bool) -> int:
     return 0
 
 
-def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
+def main(argv: list[str] | None = None, prog: str | None = None) -> int:
+    p = argparse.ArgumentParser(prog=prog, description=__doc__.split("\n\n")[0], formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("config", nargs="?", default="export.toml", help="export configuration (default: export.toml)")
     p.add_argument("--rev", help="commit to export (default: HEAD, which must have no uncommitted change)")
     p.add_argument("--dry-run", action="store_true", help="run every check, write nothing")
     p.add_argument("--force", action="store_true", help="overwrite edits made in the target since the last export")
-    p.add_argument("--clean", metavar="FILE", help="print FILE without its comments, and exit")
-    p.add_argument("--strip-call", action="append", default=[], help="with --clean: also remove the calls of this function")
     args = p.parse_args(argv)
     try:
-        if args.clean:
-            text, stats = clean_typst(Path(args.clean).read_text(encoding="utf-8"), set(args.strip_call))
-            sys.stdout.write(text)
-            print(json.dumps(stats), file=sys.stderr)
-            return 0
         return export(load_config(Path(args.config)), args.rev, args.dry_run, args.force)
     except ExportError as e:
         print(f"export: {e}", file=sys.stderr)
         return 1
+
+
+def clean_main(argv: list[str] | None = None, prog: str | None = None) -> int:
+    """Print a Typst file without its comments; the counts go to stderr."""
+    p = argparse.ArgumentParser(prog=prog, description=clean_main.__doc__)
+    p.add_argument("file", type=Path, help="Typst source")
+    p.add_argument("--strip-call", action="append", default=[], help="also remove the calls of this function")
+    args = p.parse_args(argv)
+    text, stats = clean_typst(args.file.read_text(encoding="utf-8"), set(args.strip_call))
+    sys.stdout.buffer.write(text.encode("utf-8"))
+    print(json.dumps(stats), file=sys.stderr)
+    return 0
 
 
 if __name__ == "__main__":

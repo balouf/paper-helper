@@ -1,6 +1,6 @@
 // A PDF template written with no thought for HTML: every construct below is
 // dropped, mangled or rejected by Typst's HTML export. It is the test bench of
-// lib/web.typ, not a model to follow.
+// paper_helper/layer/web.typ, not a model to follow.
 
 #import "@preview/ctheorems:1.1.3": thmbox, thmproof, thmrules
 

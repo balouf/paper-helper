@@ -1,25 +1,22 @@
-"""Tests of tools/export.py: the comment lexer, and an export from a scratch repository.
+"""Tests of paper_helper/export.py: the comment lexer, and an export from a scratch repository.
 
-    uv run --with pytest pytest -q tests/test_export.py
+    uv run pytest -q tests/test_export.py
 
 Needs `typst` and `git` on PATH.
 """
 
 from __future__ import annotations
 
-import importlib.util
 import shutil
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
 
+from paper_helper import export
+
 REPO = Path(__file__).resolve().parent.parent
-spec = importlib.util.spec_from_file_location("export", REPO / "tools" / "export.py")
-export = importlib.util.module_from_spec(spec)
-sys.modules["export"] = export
-spec.loader.exec_module(export)
+LAYER = REPO / "paper_helper" / "layer"
 
 clean = export.clean_typst
 
@@ -68,7 +65,7 @@ def test_strip_calls():
 
 def test_idempotent_on_layer():
     """The web layer is a long piece of code: cleaning it twice changes nothing more."""
-    once = clean((REPO / "lib" / "web.typ").read_text(encoding="utf-8"))[0]
+    once = clean((LAYER / "web.typ").read_text(encoding="utf-8"))[0]
     assert clean(once) == (once, {"comments": 0, "calls": 0, "public-comments": 0})
 
 
@@ -89,8 +86,8 @@ def compile_bytes(entry: Path, root: Path, fmt: str, out: Path) -> bytes:
 def test_cleaned_examples_build_the_same(example: str, entries, tmp_path: Path):
     """Removing the comments of a whole project changes no byte of its editions."""
     a, b = tmp_path / "a", tmp_path / "b"
-    for folder in ("examples", "lib"):  # the torture test reads lib/ directly
-        shutil.copytree(REPO / folder, a / folder)
+    shutil.copytree(REPO / "examples", a / "examples")
+    shutil.copytree(LAYER, a / "paper_helper" / "layer")  # the torture test reads the layer directly
     shutil.copytree(a, b)
     removed = 0
     for f in b.rglob("*.typ"):

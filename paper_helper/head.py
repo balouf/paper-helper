@@ -1,11 +1,7 @@
-# /// script
-# requires-python = ">=3.11"
-# dependencies = []
-# ///
 """Move to <head> what belongs there: Typst can only write into <body>.
 
-    uv run tools/head.py page.html          # one page
-    uv run tools/head.py web/dist/fr        # every page of a site
+    paper-helper head page.html          # one page
+    paper-helper head web/dist/fr        # every page of a site
 
 HTML export gives a document no access to <head>. web.typ therefore writes its
 stylesheet at the top of <body>, and so does a document that emits metadata:
@@ -54,10 +50,10 @@ def hoist(html: str) -> str:
     return html[:end] + "".join(moved) + html[end:body.end()] + rest
 
 
-def main() -> int:
-    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+def main(argv: list[str] | None = None, prog: str | None = None) -> int:
+    p = argparse.ArgumentParser(prog=prog, description=__doc__.splitlines()[0])
     p.add_argument("path", nargs="+", type=Path, help="HTML files, or folders searched for *.html")
-    args = p.parse_args()
+    args = p.parse_args(argv)
     changed = total = 0
     for path in args.path:
         if not path.exists():
