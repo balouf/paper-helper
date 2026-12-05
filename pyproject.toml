@@ -12,7 +12,9 @@ authors = [
     {name = "Fabien Mathieu", email = "fabien.mathieu@normalesup.org"}
 ]
 license = "MIT"
-dependencies = []
+dependencies = [
+    "beautifulsoup4>=4.12",
+]
 
 [project.urls]
 Repository = "https://github.com/balouf/paper-helper"

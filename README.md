@@ -26,6 +26,9 @@ The repository holds:
     in its `publish.toml` (see [`examples/publish.toml`](examples/publish.toml)):
     Typst sources cleaned and checked to build the same editions, no forbidden
     string, no `uv.lock` pinned to local paths;
+  - `paper-helper web-to-sphinx` turns the web edition of a paper into a MyST page
+    of a Sphinx site, one heading of the page per heading of the paper, with its
+    styles;
   - `paper-helper manifest` checks the manifest of a paper (`paper.toml`) or of the
     papers a documentation site mounts (`papers.toml`): see
     [`examples/paper.toml`](examples/paper.toml) and

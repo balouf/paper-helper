@@ -23,6 +23,7 @@ COMMANDS = {
     "clean": ("paper_helper.export", "clean_main", "print a Typst file without its comments"),
     "export": ("paper_helper.export", "main", "write the public sources of a paper into a public repository"),
     "publish": ("paper_helper.publish", "main", "publish a folder of a private repository as a snapshot in a public one"),
+    "web-to-sphinx": ("paper_helper.web_to_sphinx", "main", "turn the web edition of a paper into a MyST page"),
     "manifest": ("paper_helper.manifest", "main", "check a paper.toml or a papers.toml and summarize it"),
     "epub": (None, None, "package a web edition as an EPUB book (the layer's epub.py)"),
 }
