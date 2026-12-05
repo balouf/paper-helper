@@ -44,7 +44,7 @@ checked mechanically. The loop that works:
 1. Give it the PDF entry file, the template, and `web.typ` (the layer documents itself
    in its comments). Ask for a web entry file next to the PDF one, **without modifying
    any section or chapter**.
-2. Have it run `uv run tools/check.py <entry> --json`. The report lists every element
+2. Have it run `paper-helper check <entry> --json`. The report lists every element
    Typst dropped, with file and line, the broken links, the invalid nesting, and a
    census of headings, figures and equations against the source.
 3. Each item points at a rule of the template that needs to move (a layout rule applied

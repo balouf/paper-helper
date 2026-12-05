@@ -5,7 +5,7 @@ to get a web edition of a paper (one self-contained page) or of a thesis (one pa
 chapter) **without touching the sections or chapters**, and how to check that nothing
 was lost on the way.
 
-Everything rests on a few files that you copy into your project, and on two scripts:
+Everything rests on a few files that you copy into your project, and on two commands:
 
 | File | Role |
 |------|------|
@@ -14,12 +14,21 @@ Everything rests on a few files that you copy into your project, and on two scri
 | `web.css` | The page around it, light and dark: typography, layouts, navigation. |
 | `web.js` | Multi-page sites only: theme toggle, search, navigation on small screens. |
 | `epub.py` | Optional: packages a web edition as an EPUB book. |
-| `tools/check.py` | Compiles a web edition and reports what did not make it to HTML. |
-| `tools/head.py` | Optional: moves styles and metadata from `<body>` to `<head>`. |
+| `paper-helper check` | Compiles a web edition and reports what did not make it to HTML. |
+| `paper-helper head` | Optional: moves styles and metadata from `<body>` to `<head>`. |
 
-They live in [`lib/`](https://github.com/balouf/typst-thesis-web/tree/main/lib) and
-[`tools/`](https://github.com/balouf/typst-thesis-web/tree/main/tools) of this
-repository. The layer is written for **Typst 0.15.1**.
+The files live in [`paper_helper/layer/`](https://github.com/balouf/paper-helper/tree/main/paper_helper/layer)
+of this repository. The commands come with the `paper-helper` package, which you
+install once with [uv](https://docs.astral.sh/uv/), or run without installing:
+
+```bash
+uv tool install git+https://github.com/balouf/paper-helper
+paper-helper sync web/       # copies the layer into the web/ folder of a project
+uvx --from git+https://github.com/balouf/paper-helper paper-helper check web.typ
+```
+
+Add `@<tag>` or `@<commit>` to the URL to pin a version. The layer is written for
+**Typst 0.15.1**.
 
 > HTML export is still experimental in Typst: it sits behind `--features html`, and its
 > output may change from one version to the next. Pin the Typst version you build with,
@@ -184,7 +193,7 @@ typst compile --features html web.typ paper.html
 
 The result is a single file: the stylesheet is inlined, images are embedded, and the
 dark theme follows the reader's system. No script, no post-processing. See
-[`examples/article`](https://github.com/balouf/typst-thesis-web/tree/main/examples/article).
+[`examples/article`](https://github.com/balouf/paper-helper/tree/main/examples/article).
 
 `article` prints the title block, a table of contents (`toc: false` to remove it, or a
 depth) and wraps the body. In a PDF build it returns the body unchanged. With
@@ -258,7 +267,7 @@ A large chapter can be several pages (give each section its own `page`, the sub-
 with `sub: true`) while the PDF keeps it as one chapter.
 
 The site needs a few more steps around the Typst compilation: one bundle per language,
-the PDFs, the EPUBs, a search index. [`web/build.py`](https://github.com/balouf/typst-thesis-web/tree/main/examples/thesis/web/build.py)
+the PDFs, the EPUBs, a search index. [`web/build.py`](https://github.com/balouf/paper-helper/tree/main/examples/thesis/web/build.py)
 runs them; it only runs commands and never touches the HTML. See
 [GitHub Deployment](04-github-deploy.md).
 
@@ -343,8 +352,8 @@ A dropped figure does not stop the compilation. `check.py` looks for what a sile
 leaves behind:
 
 ```bash
-uv run tools/check.py web.typ
-uv run tools/check.py main-html.typ --format bundle --input lang=en
+paper-helper check web.typ
+paper-helper check main-html.typ --format bundle --input lang=en
 ```
 
 ```
@@ -506,7 +515,7 @@ does not rescue SumatraPDF, which blurs and clips such drawings):
   at the top of `<body>`, and a `<meta>` element emitted by a document
   (`html.elem("meta", attrs: (name: "citation_title", content: "..."))`, for Google
   Scholar or link previews) lands in `<body>` too, where no crawler looks.
-  `uv run tools/head.py web/dist` moves the styles, `<meta>` and `<link>` elements of
+  `paper-helper head web/dist` moves the styles, `<meta>` and `<link>` elements of
   built pages to `<head>` and changes nothing else. It is a finishing step: pages are
   correct without it.
 - **Equation numbers** are added by the layer because Typst does not print them yet
@@ -515,15 +524,17 @@ does not rescue SumatraPDF, which blurs and clips such drawings):
 ## Updating the layer
 
 The copies of `web.typ`, `web-content.css`, `web.css`, `web.js` and `epub.py` in your
-project are meant to stay unmodified: record local patches in the header of `web.typ`. To refresh them from a
-checkout of this repository:
+project are meant to stay unmodified: record local patches in the header of `web.typ`. To refresh them from the
+installed package:
 
 ```bash
-uv run tools/sync.py path/to/your/project/templates/web
+paper-helper sync path/to/your/project/templates/web
 ```
 
 `web.js` and `epub.py` are refreshed where they already are; `--js` and `--epub` add
 them. A copy whose header lists local patches is left alone; `--force` overwrites it.
 
-Each version of the layer is tagged in this repository (`v0.4.1`): the version in the
-header of a copy names the tag it comes from.
+The layer has its own version, in the header of `web.typ`: `paper-helper sync`
+copies the layer of the installed package, whose version `paper-helper --version`
+prints. Up to `v0.5.0`, the tags of this repository are versions of the layer; from
+then on, they are versions of the package.

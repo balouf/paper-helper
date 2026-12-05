@@ -23,7 +23,7 @@ your-thesis/
 └── references.bib
 ```
 
-[`examples/thesis`](https://github.com/balouf/typst-thesis-web/tree/main/examples/thesis)
+[`examples/thesis`](https://github.com/balouf/paper-helper/tree/main/examples/thesis)
 has exactly this layout and builds as it is: copy it and follow the `TODO: adapt`
 comments.
 
@@ -136,15 +136,15 @@ A minimal one, with initials on a colored square:
 
 ## Checking in CI
 
-To fail the build when content is dropped, add a step before the build. It needs a
-copy of [`tools/check.py`](https://github.com/balouf/typst-thesis-web/tree/main/tools/check.py)
-in your repository (one file, standard library only):
+To fail the build when content is dropped, add a step before the build. It runs
+`paper-helper check` (see [HTML Export](03-html-export.md)) without installing it;
+pin a tag or a commit after `@`:
 
 ```yaml
 - name: Check the web edition
   run: |
-    uv run tools/check.py main-html.typ --format bundle --input lang=fr
-    uv run tools/check.py main-html.typ --format bundle --input lang=en
+    uvx --from git+https://github.com/balouf/paper-helper@<tag> paper-helper check main-html.typ --format bundle --input lang=fr
+    uvx --from git+https://github.com/balouf/paper-helper@<tag> paper-helper check main-html.typ --format bundle --input lang=en
 ```
 
 ## Deployment Checklist

@@ -2,7 +2,7 @@
 authors = ["Fabien Mathieu"]
 language = "en"
 src = "src"
-title = "Typst Thesis Web"
+title = "Paper Helper"
 
 [output.html]
-git-repository-url = "https://github.com/balouf/typst-thesis-web"
+git-repository-url = "https://github.com/balouf/paper-helper"

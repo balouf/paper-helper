@@ -46,35 +46,37 @@ A paper rather than a thesis? Section 3 is all you need.
 - **Typst 0.15.1** -- HTML export with native MathML and multi-page output
   arrived in 0.15. It is still experimental, so pin the version. Install from
   [typst.app](https://typst.app/) or via `cargo install typst-cli`.
-- **Python >= 3.11 and uv** -- for the checking script, and for the build script
-  of a thesis site. Install uv from
-  [docs.astral.sh/uv](https://docs.astral.sh/uv/); the scripts declare their own
-  dependencies and `uv run` takes care of them. A single-page paper needs
-  neither: `typst compile` is enough.
+- **Python >= 3.11 and uv** -- for the `paper-helper` command (checks, copies of
+  the layer), and for the build script of a thesis site. Install uv from
+  [docs.astral.sh/uv](https://docs.astral.sh/uv/), then the command with
+  `uv tool install git+https://github.com/balouf/paper-helper`; the build script
+  declares its own dependencies and `uv run` takes care of them. A single-page
+  paper needs neither: `typst compile` is enough.
 - **Git and GitHub** -- for the deployment chapter only.
 
 
 ## What is in the repository
 
 ```
-lib/                    # the web layer: copy these into your project
-  web.typ               #   show rules, article page, site pages
-  web-content.css       #   styles of what a document contains
-  web.css               #   the page around it, light and dark
-  web.js                #   sites only: theme toggle, search, small screens
-  epub.py               #   optional: the web edition as an EPUB book
-tools/
-  check.py              # did anything get lost on the way to HTML?
-  head.py               # optional: styles and metadata moved to <head>
-  sync.py               # refresh a vendored copy of lib/
+paper_helper/           # the package behind the `paper-helper` command
+  layer/                #   the web layer: copied into your project
+    web.typ             #     show rules, article page, site pages
+    web-content.css     #     styles of what a document contains
+    web.css             #     the page around it, light and dark
+    web.js              #     sites only: theme toggle, search, small screens
+    epub.py             #     optional: the web edition as an EPUB book
+  check.py              #   paper-helper check: did anything get lost on the way to HTML?
+  head.py               #   paper-helper head: styles and metadata moved to <head>
+  sync.py               #   paper-helper sync: copy the layer into a project
+  export.py             #   paper-helper export: the public sources of a paper
 examples/
   article/              # a paper: PDF and one web page
   thesis/               # a bilingual thesis: PDF and a site, with its build script
   torture/              # a deliberately hostile PDF template, the layer's test bench
 ```
 
-[`examples/article`](https://github.com/balouf/typst-thesis-web/tree/main/examples/article)
-and [`examples/thesis`](https://github.com/balouf/typst-thesis-web/tree/main/examples/thesis)
+[`examples/article`](https://github.com/balouf/paper-helper/tree/main/examples/article)
+and [`examples/thesis`](https://github.com/balouf/paper-helper/tree/main/examples/thesis)
 are meant to be copied: each one builds as it is and holds its own copy of the
 layer. Follow the `TODO: adapt` comments. The guide sections below explain the
 reasoning behind each piece.
