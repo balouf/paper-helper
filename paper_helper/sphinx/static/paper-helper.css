@@ -1,0 +1,31 @@
+/* Papers in their web edition (Typst HTML export), inside a Sphinx site built
+   with pydata-sphinx-theme. Added by the extension paper_helper.sphinx.
+
+   The content of such a page sits in <div class="typst"> blocks between the
+   headings, styled by the content stylesheet of the web layer, which each page
+   carries (paper-helper web-to-sphinx inlines the copy that the paper vendors).
+   This file only feeds that stylesheet with the colors and fonts of the theme. */
+
+.typst {
+  --color-text: var(--pst-color-text-base);
+  --color-text-muted: var(--pst-color-text-muted);
+  --color-bg: var(--pst-color-background);
+  --color-sidebar-bg: var(--pst-color-surface);
+  --color-border: var(--pst-color-border);
+  --color-border-strong: var(--pst-color-border);
+  --color-link: var(--pst-color-link);
+  --font-math: "New Computer Modern Math", "Latin Modern Math", "STIX Two Math", "Cambria Math", math;
+  --font-heading: var(--pst-font-family-heading);
+  --box-fill-share: 100%;
+  --frame-filter: none;
+}
+html[data-theme="dark"] .typst {
+  --box-fill-share: 0%;
+  --frame-filter: invert(1) hue-rotate(180deg);
+}
+
+/* The page that stands for a paper missing from the build. */
+.paper-helper-missing {
+  border-left: 4px solid var(--pst-color-warning);
+  padding: 0.5em 1em;
+}

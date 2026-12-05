@@ -33,6 +33,10 @@ The repository holds:
     papers a documentation site mounts (`papers.toml`): see
     [`examples/paper.toml`](examples/paper.toml) and
     [`examples/papers.toml`](examples/papers.toml);
+- `paper_helper/sphinx/` — a Sphinx extension for the sites that mount papers
+  (install with the `site` extra): links from notebooks to the statements of a
+  paper, styles, PDFs, a page for a missing paper; and the configuration of the
+  mini-site of a paper;
 - `examples/` — a paper and a bilingual thesis, ready to copy;
 - `src/` — the guide, which also covers LaTeX conversion, bilingual PDF output and
   GitHub Pages deployment.

@@ -257,15 +257,17 @@ def check_schema(c: Checker, raw: dict) -> None:
 PAPER_KEYS = {"schema", "paper", "ids", "hub", "typst", "pdf", "web", "notebooks", "stamp"}
 
 
-def load_paper(path: Path | str, bundle: bool = False) -> Paper:
-    """Read and check a paper.toml; with bundle=True, the `[build]` table of a bundle is expected."""
+def load_paper(path: Path | str, bundle: bool | None = False) -> Paper:
+    """Read and check a paper.toml; with bundle=True, the `[build]` table of a bundle is
+    expected; with bundle=None, it is accepted but not required."""
     path = Path(path)
     return parse_paper(read_toml(path), str(path), path=path, bundle=bundle)
 
 
-def parse_paper(raw: dict, source: str = "paper.toml", path: Path | None = None, bundle: bool = False) -> Paper:
+def parse_paper(raw: dict, source: str = "paper.toml", path: Path | None = None, bundle: bool | None = False) -> Paper:
     c = Checker(source)
-    c.table(raw, "", PAPER_KEYS | ({"build"} if bundle else set()), {"paper", "pdf"} | ({"build"} if bundle else set()))
+    c.table(raw, "", PAPER_KEYS | ({"build"} if bundle is not False else set()),
+            {"paper", "pdf"} | ({"build"} if bundle is True else set()))
     check_schema(c, raw)
 
     meta = c.table(raw.get("paper", {}), "[paper]", {"slug", "title", "short-title", "authors", "year", "langs"},
@@ -316,7 +318,7 @@ def parse_paper(raw: dict, source: str = "paper.toml", path: Path | None = None,
     stamp_raw = c.table(raw.get("stamp", {}), "[stamp]", {"package"}, {"package"} if "stamp" in raw else set())
     stamp = c.get(stamp_raw, "package", "[stamp]", str)
 
-    build = parse_build(c, raw["build"]) if bundle and "build" in raw else None
+    build = parse_build(c, raw["build"]) if bundle is not False and "build" in raw else None
     c.done()
     return Paper(
         path=path, slug=slug, title=title, short_title=short_title, authors=tuple(authors), year=year,
@@ -543,7 +545,7 @@ def load_any(path: Path) -> Paper | Hub:
     raw = read_toml(path)
     if "papers" in raw:
         return parse_hub(raw, str(path), path=path)
-    return parse_paper(raw, str(path), path=path, bundle="build" in raw)
+    return parse_paper(raw, str(path), path=path, bundle=None)
 
 
 def jsonable(m: Paper | Hub) -> dict:

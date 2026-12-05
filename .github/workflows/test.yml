@@ -36,6 +36,10 @@ jobs:
         with:
           enable-cache: false
 
+      - name: Install pandoc
+        # nbsphinx converts the Markdown cells of notebooks with pandoc.
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends pandoc
+
       - name: Install EPUBCheck
         # The tests validate the EPUB editions when EPUBCHECK is set (Java is on the runner).
         run: |
