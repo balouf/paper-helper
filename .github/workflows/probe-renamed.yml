@@ -1,0 +1,14 @@
+# T0b probe: does `uses:` follow the rename typst-thesis-web -> paper-helper?
+# Alone in its file: a reference that does not resolve invalidates the whole
+# workflow. Removed by T6.
+name: Probe (renamed)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/probe*.yml']
+
+jobs:
+  old-name:
+    uses: balouf/typst-thesis-web/.github/workflows/probe-nested.yml@main

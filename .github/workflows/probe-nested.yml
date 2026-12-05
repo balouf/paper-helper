@@ -1,0 +1,11 @@
+# T0b probe: called by probe-called.yml with `uses: ./...`. Removed by T6.
+name: Probe (nested)
+
+on:
+  workflow_call:
+
+jobs:
+  marker:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "nested workflow resolved in balouf/paper-helper (marker 7f3a)"
