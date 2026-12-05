@@ -22,6 +22,7 @@ COMMANDS = {
     "sync": ("paper_helper.sync", "main", "copy the web layer of this package into a project"),
     "clean": ("paper_helper.export", "clean_main", "print a Typst file without its comments"),
     "export": ("paper_helper.export", "main", "write the public sources of a paper into a public repository"),
+    "manifest": ("paper_helper.manifest", "main", "check a paper.toml or a papers.toml and summarize it"),
     "epub": (None, None, "package a web edition as an EPUB book (the layer's epub.py)"),
 }
 

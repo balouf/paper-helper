@@ -1,0 +1,19 @@
+# Papers mounted by a documentation site, read by paper-helper. The site keeps
+# this file as docs/papers.toml; each paper lands in docs/papers/<slug>/.
+#
+# mode = "build": the site rebuilds the paper from its repository at the tag;
+# mode = "bundle": it downloads the bundle of the release of that tag (a frozen
+# paper, or a build without Typst).
+schema = 1
+
+[[papers]]
+slug = "my-paper"
+repo = "example/paper-my-paper"
+tag = "v2"
+mode = "build"
+
+[[papers]]
+slug = "older-paper"
+repo = "example/paper-older-paper"
+tag = "v1"
+mode = "bundle"

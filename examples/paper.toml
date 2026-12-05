@@ -1,0 +1,74 @@
+# Manifest of a paper, read by paper-helper (`paper-helper manifest` checks it).
+#
+# It sits at the root of the public repository of the paper; paths are relative
+# to it, written with "/". An unknown key is an error. A paper written in LaTeX
+# has no [typst] and no [web], and gives its PDF as a stored file (see below).
+schema = 1
+
+[paper]
+# Short name, which becomes a URL: papers/<slug>/ in the documentation site.
+slug = "my-paper"
+title = "A Paper With a Web Edition"
+short-title = "Web edition"           # optional, for navigation
+authors = [
+    { name = "Ada Lovelace", orcid = "0000-0002-1825-0097" },
+    { name = "Charles Babbage" },     # orcid is optional
+]
+year = 2026
+langs = ["en"]                        # one language for now
+
+# Identifiers, all optional.
+[ids]
+hal = "hal-01234567"
+arxiv = "2601.01234"
+doi = "10.5555/12345678"
+swh = "swh:1:rev:0123456789abcdef0123456789abcdef01234567"
+
+# The canonical home of the paper: the documentation site that mounts it. The
+# paper's own mini-site declares it with rel=canonical.
+[hub]
+canonical = "https://example.github.io/my-package/papers/my-paper/"
+
+# Typst: the version every build uses, the font folders (passed to typst, so
+# that the PDF does not depend on the fonts of the machine) and the folder of
+# the vendored web layer.
+[typst]
+version = "0.15.1"
+font-paths = ["fonts"]
+layer = "web"
+
+# The PDF editions: a Typst entry compiled by the build...
+[[pdf]]
+entry = "report.typ"
+name = "report.pdf"                   # default: the name of the entry, with .pdf
+label = "PDF"                         # default: "PDF"
+
+# ...or a stored file, checked by its hash (a LaTeX paper, a frozen version):
+# [[pdf]]
+# file = "paper.pdf"
+# sha256 = "<64 hexadecimal digits>"
+
+# The web edition: "html" makes one page, "bundle" one page per `page(...)`.
+[web]
+entry = "web.typ"
+format = "html"
+title = "Web edition"                 # optional
+check = true                          # paper-helper check: true, false or "strict"
+
+# Notebooks, mounted next to the paper under their own name. "ci": the build
+# runs them in the environment of uv.lock; "stored": their outputs are kept as
+# the authors saved them.
+[[notebooks]]
+path = "notebooks/figures.ipynb"
+execute = "ci"
+timeout = 600                         # seconds, for "ci"
+inputs = ["data/measures.csv"]        # files the notebook reads: they key its cache
+
+[[notebooks]]
+path = "notebooks/long_simulations.ipynb"
+execute = "stored"
+
+# The version banner of the notebooks and pages names the version of this
+# package that uv.lock pins.
+[stamp]
+package = "my-package"

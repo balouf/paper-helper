@@ -21,6 +21,10 @@ The repository holds:
     repository: the files Typst reads, without comments or margin notes, checked to
     build the same PDF and HTML, written into a folder of a public repository (see
     [`examples/export.toml`](examples/export.toml));
+  - `paper-helper manifest` checks the manifest of a paper (`paper.toml`) or of the
+    papers a documentation site mounts (`papers.toml`): see
+    [`examples/paper.toml`](examples/paper.toml) and
+    [`examples/papers.toml`](examples/papers.toml);
 - `examples/` — a paper and a bilingual thesis, ready to copy;
 - `src/` — the guide, which also covers LaTeX conversion, bilingual PDF output and
   GitHub Pages deployment.
