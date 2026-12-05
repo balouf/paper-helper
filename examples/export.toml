@@ -1,0 +1,47 @@
+# Export of the public sources of a paper, read by tools/export.py.
+#
+# Put this file in the private repository of the paper (usually in the folder of
+# the paper itself, which keeps it out of the export: it is not a file Typst
+# reads). Paths are relative to this file.
+
+# Short name of the paper, used in messages and in PROVENANCE.toml.
+slug = "my-paper"
+
+# Name of the private repository written in PROVENANCE.toml (default: the name
+# of its folder). Never its URL.
+# source-name = "my-paper"
+
+# Folder compiled with `typst compile --root`: nothing outside it is exported.
+root = "."
+
+# Folder of the public repository that receives the sources. It is replaced at
+# each export, so it must hold nothing else.
+target = "../public-repo/docs/papers/my-paper/src"
+
+# Font folders, relative to root: passed to typst, never exported.
+font-paths = ["fonts"]
+
+# Files exported although Typst does not read them (fnmatch patterns on paths
+# relative to root; "*" also crosses "/").
+extra = ["README.md"]
+
+# Functions whose calls are removed with their arguments, such as margin notes.
+# They must render nothing in the exported editions (the invariance check
+# compiles both versions and compares the outputs).
+strip-calls = ["anote"]
+
+# Strings, matched ignoring case, that may appear in no exported path or file:
+# the venue of a submission under review, private hosts, names of drafts.
+forbid = ["gitlab.example.org", "notes/", "#anote"]
+
+# Inputs given to every entry (`sys.inputs`).
+inputs = { notes = "false" }
+
+# The editions: the export takes the files they read.
+[[entry]]
+file = "main.typ"
+format = "pdf"
+
+[[entry]]
+file = "web.typ"
+format = "html"

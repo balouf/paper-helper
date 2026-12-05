@@ -13,6 +13,10 @@ The repository holds:
   functions), `web-content.css` and `web.css`, `web.js` for multi-page sites, and
   `epub.py`, which turns a built page or site into an EPUB;
 - `tools/check.py` — compiles a web edition and reports what did not reach the HTML;
+- `tools/export.py` — derives the public sources of a paper from a private repository:
+  the files Typst reads, without comments or margin notes, checked to build the same
+  PDF and HTML, written into a folder of a public repository (see
+  [`examples/export.toml`](examples/export.toml));
 - `examples/` — a paper and a bilingual thesis, ready to copy;
 - `src/` — the guide, which also covers LaTeX conversion, bilingual PDF output and
   GitHub Pages deployment.
