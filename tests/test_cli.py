@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 import tomllib
@@ -17,7 +18,8 @@ CLI = [sys.executable, "-m", "paper_helper"]
 
 
 def run(*args: str, cwd: Path) -> subprocess.CompletedProcess:
-    return subprocess.run([*CLI, *args], cwd=cwd, capture_output=True, text=True, encoding="utf-8")
+    env = os.environ | {"PYTHONIOENCODING": "utf-8"}  # before Python 3.15, Windows writes in its code page
+    return subprocess.run([*CLI, *args], cwd=cwd, capture_output=True, text=True, encoding="utf-8", env=env)
 
 
 def test_version(tmp_path: Path):
@@ -66,5 +68,6 @@ def test_clean(tmp_path: Path):
 
 
 def test_epub_is_the_layer_script(tmp_path: Path):
+    # Under `python -m`, Python 3.14 names the program after the module whatever sys.argv says.
     done = run("epub", "--help", cwd=tmp_path)
-    assert done.returncode == 0 and done.stdout.startswith("usage: paper-helper epub")
+    assert done.returncode == 0 and "-o OUTPUT" in done.stdout and "--cover" in done.stdout
