@@ -21,6 +21,11 @@ The repository holds:
     repository: the files Typst reads, without comments or margin notes, checked to
     build the same PDF and HTML, written into a folder of a public repository (see
     [`examples/export.toml`](examples/export.toml));
+  - `paper-helper publish` publishes a folder of a private repository (a package, or
+    the folder of a paper) as one snapshot commit in a public repository, as listed
+    in its `publish.toml` (see [`examples/publish.toml`](examples/publish.toml)):
+    Typst sources cleaned and checked to build the same editions, no forbidden
+    string, no `uv.lock` pinned to local paths;
   - `paper-helper manifest` checks the manifest of a paper (`paper.toml`) or of the
     papers a documentation site mounts (`papers.toml`): see
     [`examples/paper.toml`](examples/paper.toml) and

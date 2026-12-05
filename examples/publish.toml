@@ -1,0 +1,52 @@
+# Public exports of a folder of a private repository, read by `paper-helper publish`.
+#
+# Put this file in the folder that becomes the root of the public repository:
+# the folder of a paper, or the top of a repository for a package. It is read
+# at the exported revision. Paths are relative to the folder.
+
+[targets.github]
+remote = "https://github.com/example/paper-my-paper.git"
+branch = "main"
+# Private tags `<tag-prefix>v<N>` on the exported commit become public tags
+# `v<N>` (default prefix: none, so `v*` tags are carried as they are).
+tag-prefix = "my-paper-"
+
+# What is public: "dir/" takes a whole directory, anything else is a file or an
+# fnmatch pattern on the whole path ("*" also crosses "/"). Everything else is
+# private: a new file stays private until it is listed here.
+include = [
+    "report.typ", "web.typ", "template.typ", "meta.typ", "sections/",
+    "figures/", "fonts/", "web/", "refs.bib",
+    # The files of the public repository itself, kept in the private folder.
+    "README.md", "LICENSE", "paper.toml", "pyproject.toml", "uv.lock",
+    "notebooks/", "site/", ".github/",
+]
+exclude = ["web/epub.py"]
+
+# Strings, matched ignoring case, that may appear in no exported path, no
+# exported file (notebooks are also searched decoded) and not in the commit
+# message: venues of submissions under review, private hosts, drafts.
+forbid = ["gitlab.example.org", "notes/", "under review at"]
+
+# Command run in the exported tree before committing it.
+test = ["uvx", "--from", "git+https://github.com/balouf/paper-helper", "paper-helper", "check", "web.typ"]
+
+# Files built at each export from the exported tree, which is the private one:
+# `command` runs in a copy of it, `{out}` is the file to write.
+# [[targets.github.generate]]
+# path = "docs/report.md"
+# command = ["paper-helper", "web-to-sphinx", "web.typ", "{out}"]
+
+# The Typst sources: every file the entries read must be included, every
+# included .typ must be read by an entry (or match `extra`). Comments are
+# removed, except `//!` and `/*! */`, and so are the calls of `strip-calls`
+# (margin notes, which must render nothing); the cleaned files must build
+# byte-identical outputs.
+[targets.github.typst]
+font-paths = ["fonts"]
+strip-calls = ["anote"]
+extra = []
+entries = [
+    { file = "report.typ", format = "pdf" },
+    { file = "web.typ", format = "html" },
+]

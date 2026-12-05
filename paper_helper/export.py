@@ -53,7 +53,7 @@ from paper_helper import typst
 
 TOOL = "paper-helper export 1"
 PROVENANCE = "PROVENANCE.toml"
-FORMATS = {"pdf", "html"}
+FORMATS = {"pdf", "html", "bundle"}  # a bundle is a folder: one page per `page(...)` of the entry
 CONFIG_KEYS = {"slug", "source-name", "root", "target", "font-paths", "extra", "strip-calls", "forbid", "inputs", "entry"}
 ENTRY_KEYS = {"file", "format", "inputs"}
 
@@ -587,11 +587,22 @@ def build_clean_tree(cfg: Config, root: Path, files: list[str], dest: Path) -> d
     return totals
 
 
+def output_bytes(out: Path) -> bytes:
+    """The bytes of an output; for a bundle (a folder), each file's path and bytes, in order."""
+    if out.is_file():
+        return out.read_bytes()
+    parts = []
+    for f in sorted(p for p in out.rglob("*") if p.is_file()):
+        data = f.read_bytes()
+        parts.append(f"{f.relative_to(out).as_posix()}\0{len(data)}\0".encode() + data)
+    return b"".join(parts)
+
+
 def check_invariance(cfg: Config, original_root: Path, clean_root: Path, outputs: dict[str, Path], work: Path) -> None:
     for k, entry in enumerate(cfg.entries):
         out = work / f"clean-{k}.{entry.format}"
         compile_entry(entry, clean_root, original_root, cfg, out)
-        a, b = outputs[entry.file + ":" + entry.format].read_bytes(), out.read_bytes()
+        a, b = output_bytes(outputs[entry.file + ":" + entry.format]), output_bytes(out)
         if a != b:
             at = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
             raise ExportError(
