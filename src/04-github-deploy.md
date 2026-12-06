@@ -172,3 +172,46 @@ inside. Typical homes for it:
 
 If the sources are private (a paper under review, margin notes), build the page on
 your side and publish only the generated file.
+
+## Reusable workflows: what GitHub Actions does
+
+The workflows that build papers (coming with paper-helper 0.6.0) are reusable: a paper
+repository calls them with `uses: balouf/paper-helper/.github/workflows/paper.yml@<tag>`.
+Their design rests on the behaviors below, checked on 2026-12-05 and 2026-12-06 with
+probe workflows in this repository and in
+[paper-helper-demo](https://github.com/balouf/paper-helper-demo), called from there at a
+tag.
+
+- **True: a workflow of another public repository can be called at a tag**, including a
+  tag whose commit is on no branch.
+- **True: a called workflow knows which file and commit it runs.** The `job` context
+  gives `workflow_repository`, `workflow_ref`, `workflow_sha` and `workflow_file_path` of
+  the called file, at every level of nesting; `github.workflow_ref` and
+  `github.workflow_sha` are those of the caller, and `github.job_workflow_sha` is empty.
+  The tool can therefore install itself at the commit of its own workflow:
+  `uvx --from "git+https://github.com/${{ job.workflow_repository }}@${{ job.workflow_sha }}" paper-helper`.
+- **True: inside a called workflow, `uses: ./.github/workflows/…` names the repository of
+  the called workflow, at the same commit** (the commit of the tag), not the calling
+  repository, even when the latter has a file at the same path.
+- **True: a matrix built by `fromJson` works on a job that calls a reusable workflow**,
+  also when that workflow belongs to another repository.
+- **True: a called workflow can deploy Pages and create a release in the calling
+  repository**, when the calling job grants `pages: write`, `id-token: write` and
+  `contents: write`. The release is authored by `github-actions[bot]`.
+- **True: the `github-pages` environment refuses tags.** Enabling Pages with the GitHub
+  Actions source creates it with one deployment rule, the branch `main`; a deploy job run
+  on a tag fails (“Tag … is not allowed to deploy to github-pages due to environment
+  protection rules”). Deploy from the default branch only.
+- **True: caches belong to the calling repository**, even when the workflow that saves
+  them comes from another one. A cache saved by a called job is restored by the caller in
+  the same run, by the next runs on the default branch, and by a run on a tag (which
+  reads the caches of the default branch). Eviction (a cache unused for 7 days, a size
+  limit per repository) is GitHub's documented rule, not observed here.
+- **True: artifacts belong to the run.** A called workflow that downloads with `pattern:`
+  also gets the artifacts of the caller's other jobs: download by exact name, and keep
+  out of a pattern's namespace the names it must not catch.
+- **True: `merge-multiple: true` lays artifacts side by side.** Artifacts uploaded from
+  `out/`, each holding `out/<slug>/…`, land at `<path>/<slug>/…`.
+- **False: `uses:` follows a renamed repository.** A workflow that still names
+  `balouf/typst-thesis-web` fails at start, although the API redirects the old name. Pin
+  the current name.
