@@ -55,8 +55,9 @@ jobs:
           enable-cache: false
 
       - name: Install paper-helper
+        # The version the paper was built with.
         env:
-          SOURCE: git+https://github.com/${{ job.workflow_repository }}@${{ inputs.toolbox || job.workflow_sha }}
+          SOURCE: git+https://github.com/${{ job.workflow_repository }}@${{ needs.build.outputs.toolbox }}
         run: uv tool install "paper-helper[site] @ $SOURCE"
 
       - name: Install pandoc

@@ -250,6 +250,9 @@ tag.
   `github.workflow_sha` are those of the caller, and `github.job_workflow_sha` is empty.
   The tool can therefore install itself at the commit of its own workflow:
   `uvx --from "git+https://github.com/${{ job.workflow_repository }}@${{ job.workflow_sha }}" paper-helper`.
+  One catch: when the caller pins an **annotated** tag, `job.workflow_sha` is the sha of
+  the tag object, which uv cannot install; `build-paper.yml` peels it to the commit with
+  `git ls-remote` (paper-helper 0.6.0 did not, and fails at its own tag).
 - **True: inside a called workflow, `uses: ./.github/workflows/…` names the repository of
   the called workflow, at the same commit** (the commit of the tag), not the calling
   repository, even when the latter has a file at the same path.

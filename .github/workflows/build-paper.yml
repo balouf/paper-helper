@@ -35,6 +35,9 @@ on:
       notebooks:
         description: Whether the paper has notebooks ('true' or 'false')
         value: ${{ jobs.build.outputs.notebooks }}
+      toolbox:
+        description: Commit of paper-helper the paper was built with
+        value: ${{ jobs.build.outputs.toolbox }}
 
 jobs:
   build:
@@ -44,6 +47,7 @@ jobs:
     outputs:
       slug: ${{ steps.manifest.outputs.slug }}
       notebooks: ${{ steps.manifest.outputs.notebooks }}
+      toolbox: ${{ steps.toolbox.outputs.commit }}
     env:
       PAPER: paper/${{ inputs.path }}
     steps:
@@ -62,10 +66,18 @@ jobs:
           enable-cache: false
 
       - name: Install paper-helper
+        id: toolbox
         env:
-          SOURCE: git+https://github.com/${{ job.workflow_repository }}@${{ inputs.toolbox || job.workflow_sha }}
+          REPO: ${{ job.workflow_repository }}
+          REF: ${{ inputs.toolbox || job.workflow_sha }}
         run: |
-          uv tool install "paper-helper @ $SOURCE"
+          # When the caller pins an annotated tag, job.workflow_sha is the sha of the tag
+          # object, not of a commit: peel it (a commit or a branch name is left as it is).
+          commit=$(git ls-remote --tags "https://github.com/$REPO" | awk -v s="$REF" '
+            $1 == s { tag = $2 } { sha[$2] = $1 }
+            END { print (tag != "" && (tag "^{}") in sha) ? sha[tag "^{}"] : s }')
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          uv tool install "paper-helper @ git+https://github.com/$REPO@$commit"
           paper-helper --version
 
       - name: Read paper.toml
