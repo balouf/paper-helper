@@ -1,0 +1,24 @@
+/* paper-helper-site.css: the mini-site of one paper (standalone_conf), on top
+   of paper-helper.css. Not loaded by a documentation site that mounts papers:
+   its header is its own. */
+
+/* The site title keeps to its part of the header. pydata-sphinx-theme gives it
+   a quarter of the width, does not wrap it and does not let it shrink: a long
+   title ran under the navigation links. It is now cut with an ellipsis; the
+   header shows the `short-title` of paper.toml when there is one. */
+.bd-header .navbar-header-items__start,
+.bd-header .navbar-header-items__start .navbar-item,
+.bd-header .navbar-brand,
+.bd-header .navbar-brand .title {
+  min-width: 0;
+  max-width: 100%;
+}
+.bd-header .navbar-header-items__start,
+.bd-header .navbar-brand {
+  flex-shrink: 1;
+}
+.bd-header .navbar-brand .title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

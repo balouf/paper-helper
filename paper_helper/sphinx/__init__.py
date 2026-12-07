@@ -214,9 +214,14 @@ def standalone_conf(namespace: dict, folder: Path | str, papers: str = "papers")
         nbsphinx_execute="never",
         html_theme="pydata_sphinx_theme",
         html_title=paper.title,
+        html_css_files=["paper-helper-site.css"],
         paper_helper_papers=papers,
     )
-    options = {"show_toc_level": 2, "navigation_with_keys": False}
+    # The header shows the short title: the theme neither wraps nor shrinks the site title, and a long
+    # one ran under the navigation links (paper-helper-site.css cuts what still does not fit). The
+    # <title> of the pages keeps the full title.
+    options = {"show_toc_level": 2, "navigation_with_keys": False,
+               "logo": {"text": paper.short_title or paper.title}}
     if paper.build is not None and paper.build.repo:
         options["icon_links"] = [{"name": "GitHub", "url": f"https://github.com/{paper.build.repo}",
                                   "icon": "fa-brands fa-github"}]

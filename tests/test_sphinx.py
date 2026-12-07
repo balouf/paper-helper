@@ -8,6 +8,7 @@ The notebooks need pandoc (nbsphinx converts their Markdown cells with it).
 from __future__ import annotations
 
 import json
+import re
 import shutil
 from io import StringIO
 from pathlib import Path
@@ -161,6 +162,7 @@ def test_standalone_conf(tmp_path: Path):
     ns = standalone_conf({}, folder)
     assert ns["root_doc"] == "papers/demo/index" and ns["html_baseurl"] == "https://example.github.io/pkg/"
     assert ns["project"] == "demo" and ns["html_title"] == "The demo paper"
+    assert ns["html_theme_options"]["logo"] == {"text": "demo"}
     assert "paper_helper.sphinx" in ns["extensions"] and ns["nbsphinx_execute"] == "never"
     assert ns["html_theme_options"]["icon_links"][0]["url"] == "https://github.com/example/paper-demo"
     toml = folder / "paper.toml"
@@ -180,3 +182,8 @@ def test_standalone_site_declares_the_canonical_page(tmp_path: Path):
     page = (out / "papers" / "demo" / "report.html").read_text(encoding="utf-8")
     assert '<link rel="canonical" href="https://example.github.io/pkg/papers/demo/report.html"' in page
     assert (out / "papers" / "demo" / "report.pdf").is_file()
+    # The header shows the short title, the <title> of the page the full one; the stylesheet of the
+    # mini-site keeps a long title out of the navigation.
+    assert '<p class="title logo__title">demo</p>' in page
+    assert re.search(r"<title>Report[^<]*The demo paper</title>", page)
+    assert "paper-helper-site.css" in page and (out / "_static" / "paper-helper-site.css").is_file()
