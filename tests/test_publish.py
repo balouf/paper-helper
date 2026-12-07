@@ -174,6 +174,12 @@ def test_foreign_history_is_refused(setup, tmp_path: Path, capsys):
     git(other, "push", "-q", "origin", "HEAD:main")
     assert run(remote) == 1
     assert "no commit made by an export" in capsys.readouterr().err
+    assert run(remote, "--adopt", "--push") == 0
+    assert "on top of a history that no export made" in capsys.readouterr().out
+    assert git(remote, "log", "--format=%s", "main").splitlines()[1:] == ["foreign"]
+    assert git(remote, "ls-tree", "--name-only", "main").splitlines() == ["README.md", "data"]  # files replaced
+    assert run(remote, "--adopt") == 1
+    assert "--adopt is for the first one" in capsys.readouterr().err
 
 
 def test_tags_with_a_prefix(setup, capsys):

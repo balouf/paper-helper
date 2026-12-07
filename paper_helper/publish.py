@@ -8,6 +8,7 @@
     paper-helper publish --no-tests         # skip the target's test command
     paper-helper publish --remote PATH      # override the target's remote (trial runs)
     paper-helper publish --force            # export over public commits (ported here first)
+    paper-helper publish --adopt            # first export over a history no export made
 
 The private repository is the source of truth. A folder of it, the one that
 holds `publish.toml`, becomes the root of the public repository: the whole
@@ -358,7 +359,7 @@ def export_tree(selected: list, index: Path, top: Path) -> str:
     return tree
 
 
-def prepare_clone(clone: Path, remote: str, branch: str) -> list[str]:
+def prepare_clone(clone: Path, remote: str, branch: str, adopt: bool = False) -> list[str]:
     """Clone of the target, aligned on the remote branch when it exists (a new
     remote may be empty). Returns the commits made on the remote branch since the
     last export (one line each)."""
@@ -382,9 +383,18 @@ def prepare_clone(clone: Path, remote: str, branch: str) -> list[str]:
     # Build only on a history made by an export: an existing repository with its
     # own history would otherwise be published along with the export.
     last_export = git("log", "-1", "--format=%H", "--grep=^Private-Revision: ", "FETCH_HEAD", cwd=clone)
-    if not last_export:
+    if not last_export and not adopt:
         raise PublishError(f"{remote} ({branch}) has no commit made by an export (no Private-Revision trailer in its "
-                           "history): wrong remote? The public repository must start empty.")
+                           "history): wrong remote? The public repository must start empty, or --adopt its history.")
+    if last_export and adopt:
+        raise PublishError(f"{remote} ({branch}) already has an export: --adopt is for the first one")
+    if adopt:
+        # A repository created with a README, say: the export goes on top of its history and replaces its files.
+        history = git("log", "--format=%h %an, %ad: %s", "--date=short", "FETCH_HEAD", cwd=clone).splitlines()
+        print("note: the first export goes on top of a history that no export made (--adopt):\n"
+              + "\n".join(f"  {c}" for c in history))
+        git("checkout", "-q", "-f", "-B", branch, "FETCH_HEAD", cwd=clone)
+        return []
     public_commits = git("log", "--format=%h %an, %ad: %s", "--date=short", f"{last_export}..FETCH_HEAD",
                          cwd=clone).splitlines()
     # -f: a previous dry run may have left a staged export behind.
@@ -548,7 +558,7 @@ def publish(args: argparse.Namespace) -> int:
     print(f"export of {short}:{rel} to {target.name} ({remote}): {len(selected)} files, tree {export_sha}")
 
     clone = work / target.name
-    public_commits = prepare_clone(clone, remote, target.branch)
+    public_commits = prepare_clone(clone, remote, target.branch, args.adopt)
     if public_commits:
         listing = "\n".join(f"  {c}" for c in public_commits)
         if not args.force:
@@ -622,6 +632,8 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
     ap.add_argument("--no-tests", action="store_true", help="skip the test command of the target")
     ap.add_argument("--commit", action="store_true", help="commit in the local clone")
     ap.add_argument("--push", action="store_true", help="commit and push")
+    ap.add_argument("--adopt", action="store_true",
+                    help="first export over a public history that no export made (a repository created with a README)")
     ap.add_argument("--force", action="store_true",
                     help="export over the commits made on the public side since the last export (port them first)")
     args = ap.parse_args(argv)
