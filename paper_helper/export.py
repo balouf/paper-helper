@@ -18,7 +18,8 @@ paper-helper.
    construction, and so do the fonts of `font-paths`;
 3. comments are removed from the .typ files, except the public ones, written
    `//!` or `/*! */`; so are the calls of the functions listed in `strip-calls`
-   (margin notes, which must render nothing in the exported editions);
+   (margin notes, which must render nothing in the exported editions). The
+   files of `keep` (vendored code, such as the web layer) are left as they are;
 4. invariance: each entry is compiled from the original and from the cleaned
    files, and the outputs must be byte-identical. A cleaning bug stops the
    export here;
@@ -54,7 +55,8 @@ from paper_helper import typst
 TOOL = "paper-helper export 1"
 PROVENANCE = "PROVENANCE.toml"
 FORMATS = {"pdf", "html", "bundle"}  # a bundle is a folder: one page per `page(...)` of the entry
-CONFIG_KEYS = {"slug", "source-name", "root", "target", "font-paths", "extra", "strip-calls", "forbid", "inputs", "entry"}
+CONFIG_KEYS = {"slug", "source-name", "root", "target", "font-paths", "extra", "strip-calls", "forbid", "inputs", "entry",
+               "keep"}
 ENTRY_KEYS = {"file", "format", "inputs"}
 
 
@@ -439,6 +441,8 @@ class Config:
     strip_calls: set[str]
     forbid: list[str]
     entries: list[Entry]
+    # .typ files copied as they are: vendored code, whose comments are public (license notice, version).
+    keep: list[str] = field(default_factory=list)
 
 
 def load_config(path: Path) -> Config:
@@ -475,6 +479,7 @@ def load_config(path: Path) -> Config:
         strip_calls=set(raw.get("strip-calls", [])),
         forbid=list(raw.get("forbid", [])),
         entries=entries,
+        keep=list(raw.get("keep", [])),
     )
 
 
@@ -565,13 +570,18 @@ def select_files(cfg: Config, root: Path, work: Path) -> tuple[list[str], dict[s
     return sorted(files), outputs
 
 
+def kept(cfg: Config, rel: str) -> bool:
+    """A file of `keep`: copied with its comments."""
+    return any(fnmatch.fnmatchcase(rel, pattern) for pattern in cfg.keep)
+
+
 def build_clean_tree(cfg: Config, root: Path, files: list[str], dest: Path) -> dict:
     totals = {"comments": 0, "calls": 0, "public-comments": 0}
     review: dict[str, list[int]] = {}
     for rel in files:
         src, dst = root / rel, dest / rel
         dst.parent.mkdir(parents=True, exist_ok=True)
-        if rel.endswith(".typ"):
+        if rel.endswith(".typ") and not kept(cfg, rel):
             text, stats = clean_typst(src.read_text(encoding="utf-8"), cfg.strip_calls)
             for key in totals:
                 totals[key] += stats[key]

@@ -69,7 +69,7 @@ from pathlib import Path
 from paper_helper import __version__, export, manifest, typst
 
 TARGET_KEYS = {"remote", "branch", "include", "exclude", "forbid", "test", "generate", "typst", "tag-prefix"}
-TYPST_KEYS = {"font-paths", "strip-calls", "extra", "entries"}
+TYPST_KEYS = {"font-paths", "strip-calls", "extra", "entries", "keep"}
 GENERATE_KEYS = {"path", "command"}
 
 
@@ -88,6 +88,7 @@ class TypstStep:
     font_paths: list[str] = field(default_factory=list)
     strip_calls: set[str] = field(default_factory=set)
     extra: list[str] = field(default_factory=list)  # included .typ files that no entry reads
+    keep: list[str] = field(default_factory=list)  # .typ files published with their comments (vendored code)
 
 
 @dataclass
@@ -164,7 +165,8 @@ def parse_typst(t: dict, where: str) -> tuple[TypstStep | None, list[str]]:
     if not entries and not problems:
         problems.append(f"{where}: `entries` must list at least one entry")
     step = TypstStep(entries=entries, font_paths=list(t.get("font-paths", [])),
-                     strip_calls=set(t.get("strip-calls", [])), extra=list(t.get("extra", [])))
+                     strip_calls=set(t.get("strip-calls", [])), extra=list(t.get("extra", [])),
+                     keep=list(t.get("keep", [])))
     return (None if problems else step), problems
 
 
@@ -281,7 +283,7 @@ def typst_step(target: Target, src: Path, selected: list, work: Path, top: Path)
     version = typst.version()
     cfg = export.Config(path=src / "publish.toml", slug=target.name, source_name=None, root=src, target=src,
                         font_paths=step.font_paths, extra=[], strip_calls=step.strip_calls, forbid=[],
-                        entries=step.entries)
+                        entries=step.entries, keep=step.keep)
     shutil.rmtree(work, ignore_errors=True)
     (work / "out").mkdir(parents=True)
     try:
@@ -294,9 +296,10 @@ def typst_step(target: Target, src: Path, selected: list, work: Path, top: Path)
         prefix = fp.rstrip("/") + "/"
         if not any(p.startswith(prefix) for p in paths):
             problems.append(f"no file of the font folder {fp} is included: add {prefix!r} to include")
-    for pattern in step.extra:
-        if not any(fnmatch.fnmatchcase(p, pattern) for p in paths):
-            problems.append(f"typst.extra pattern {pattern!r} matches no included file")
+    for key, patterns in (("extra", step.extra), ("keep", step.keep)):
+        for pattern in patterns:
+            if not any(fnmatch.fnmatchcase(p, pattern) for p in paths):
+                problems.append(f"typst.{key} pattern {pattern!r} matches no included file")
     unread = sorted(p for p in paths if p.endswith(".typ") and p not in read
                     and not any(fnmatch.fnmatchcase(p, pattern) for pattern in step.extra))
     problems += [f"{p} is included but no entry reads it: exclude it, or list it in typst.extra" for p in unread]
@@ -311,11 +314,13 @@ def typst_step(target: Target, src: Path, selected: list, work: Path, top: Path)
         raise PublishError(str(e)) from e
     cleaned = []
     for mode, sha, path in selected:
-        if path.endswith(".typ"):
+        if path.endswith(".typ") and not export.kept(cfg, path):
             sha = git("hash-object", "-w", "--path", path, str(clean / path), cwd=top)
         cleaned.append((mode, sha, path))
     print(f"typst {version}: {len(step.entries)} entries read {len(read)} files; removed {totals['comments']} "
           f"comments and {totals['calls']} calls, kept {totals['public-comments']} public comments; outputs identical")
+    if kept := [path for _, _, path in selected if path.endswith(".typ") and export.kept(cfg, path)]:
+        print(f"  published as they are (typst.keep): {', '.join(kept)}")
     for rel, lines in totals["review"].items():
         print(f"  review {rel}: `//` or `/*` left in strings, raw text or URLs at lines {lines}")
     return cleaned, version

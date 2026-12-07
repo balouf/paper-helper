@@ -25,6 +25,10 @@ font-paths = ["fonts"]
 # relative to root; "*" also crosses "/").
 extra = ["README.md"]
 
+# .typ files exported as they are, comments and all: vendored code, such as the
+# web layer, whose header holds its license notice and version.
+keep = ["web/web.typ"]
+
 # Functions whose calls are removed with their arguments, such as margin notes.
 # They must render nothing in the exported editions (the invariance check
 # compiles both versions and compares the outputs).

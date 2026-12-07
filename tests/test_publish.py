@@ -235,6 +235,26 @@ def test_typst_sources_are_cleaned(typst_setup, tmp_path: Path, capsys):
     body = files["body.typ"]
     assert "secret" not in body and "#anote" not in body and "//! Public remark." in body
     assert "Typst: " in git(remote, "log", "-1", "--format=%B")
+    assert "Source: https://github.com/balouf/paper-helper (MIT)" not in files["web/web.typ"]  # cleaned too
+
+
+def test_typst_keep(typst_setup, tmp_path: Path, capsys):
+    """A vendored file is published as it is: its license notice and version stay."""
+    private, paper, remote = typst_setup
+    text = (paper / "publish.toml").read_text(encoding="utf-8")
+    (paper / "publish.toml").write_text(text.replace('strip-calls = ["anote"]', 'strip-calls = ["anote"]\nkeep = ["web/*.typ"]'),
+                                        encoding="utf-8")
+    commit(private)
+    assert run(remote, "--push") == 0
+    assert "published as they are (typst.keep): web/web.typ" in capsys.readouterr().out
+    files = public_files(remote, tmp_path)
+    assert files["web/web.typ"] == (paper / "web" / "web.typ").read_text(encoding="utf-8")
+    assert "secret" not in files["body.typ"]
+    (paper / "publish.toml").write_text(text.replace('strip-calls = ["anote"]', 'strip-calls = ["anote"]\nkeep = ["lib/*.typ"]'),
+                                        encoding="utf-8")
+    commit(private)
+    assert run(remote) == 1
+    assert "typst.keep pattern 'lib/*.typ' matches no included file" in capsys.readouterr().err
 
 
 def test_typst_unread_file_is_refused(typst_setup, capsys):

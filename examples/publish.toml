@@ -46,6 +46,9 @@ test = ["uvx", "--from", "git+https://github.com/balouf/paper-helper", "paper-he
 font-paths = ["fonts"]
 strip-calls = ["anote"]
 extra = []
+# Included .typ files published as they are, comments and all: vendored code,
+# such as the web layer, whose header holds its license notice and version.
+keep = ["web/web.typ"]
 entries = [
     { file = "report.typ", format = "pdf" },
     { file = "web.typ", format = "html" },
