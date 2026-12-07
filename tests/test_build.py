@@ -69,6 +69,7 @@ def test_build_is_reproducible(paper: Path, capsys):
         names = z.namelist()
         assert names == sorted(names) and all(n.startswith("article/") for n in names)
         assert {i.date_time for i in z.infolist()} == {z.infolist()[0].date_time}
+        assert {i.compress_type for i in z.infolist()} == {zipfile.ZIP_STORED}  # deflate depends on the zlib
 
 
 def test_release_files(paper: Path, tmp_path: Path):

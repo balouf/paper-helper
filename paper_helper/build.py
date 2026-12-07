@@ -244,16 +244,21 @@ def write_manifest(root: Path, dest: Path, build: dict) -> None:
 
 
 def write_zip(folder: Path, target: Path, timestamp: int) -> str:
-    """A zip of folder, under its own name, whose bytes depend only on the files and the timestamp."""
+    """A zip of folder, under its own name, whose bytes depend only on the files and the timestamp.
+
+    The entries are stored, not deflated: the output of deflate depends on the zlib of the Python that runs
+    the build (zlib-ng on Windows, zlib on most Linux builds), and would change the bytes from one machine
+    or one year to the next.
+    """
     date = time.gmtime(max(timestamp, 315532800))[:6]  # zip dates start in 1980
     files = sorted((p.relative_to(folder).as_posix(), p) for p in folder.rglob("*") if p.is_file())
     with zipfile.ZipFile(target, "w") as z:
         for rel, path in files:
             info = zipfile.ZipInfo(f"{folder.name}/{rel}", date_time=date)
-            info.compress_type = zipfile.ZIP_DEFLATED
+            info.compress_type = zipfile.ZIP_STORED
             info.external_attr = 0o644 << 16
             info.create_system = 3  # Unix, whatever the machine
-            z.writestr(info, path.read_bytes(), compresslevel=9)
+            z.writestr(info, path.read_bytes())
     return sha256(target)
 
 
