@@ -14,3 +14,6 @@ __pycache__/
 *.pyc
 .venv/
 dist/
+
+# paper-helper publish (its clone of the public repository)
+.publish/

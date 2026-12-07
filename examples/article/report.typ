@@ -1,4 +1,4 @@
-// PDF edition:  typst compile main.typ
+// PDF edition:  typst compile report.typ
 
 #import "template.typ": content-rules, layout
 #import "meta.typ": abstract, authors, title

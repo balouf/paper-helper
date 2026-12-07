@@ -3,7 +3,7 @@
 // The same page as an EPUB book:
 //   uv run web/epub.py paper.html -o paper.epub
 //
-// Same sections as main.typ. No layout template: the web layer (web/web.typ, a
+// Same sections as report.typ. No layout template: the web layer (web/web.typ, a
 // vendored copy from paper-helper) supplies headings, title block and figure
 // handling. Order matters: rules that replace elements, then web-rules.
 
@@ -18,7 +18,7 @@
   authors: authors,
   abstract: abstract,
   keywords: keywords,
-  links: (("PDF", "main.pdf"),),
+  links: (("PDF", "report.pdf"),),
 )
 
 #include "body.typ"

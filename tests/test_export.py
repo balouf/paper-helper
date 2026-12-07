@@ -81,7 +81,7 @@ def compile_bytes(entry: Path, root: Path, fmt: str, out: Path) -> bytes:
 
 
 @pytest.mark.parametrize("example, entries", [
-    ("article", [("main.typ", "pdf"), ("web.typ", "html")]),
+    ("article", [("report.typ", "pdf"), ("web.typ", "html")]),
     ("torture", [("main.typ", "pdf"), ("web.typ", "html")]),
 ])
 def test_cleaned_examples_build_the_same(example: str, entries, tmp_path: Path):
@@ -123,7 +123,7 @@ def private(tmp_path: Path) -> Path:
     (paper / "export.toml").write_text(
         'slug = "article"\nsource-name = "article-private"\ntarget = "../../public/src"\n'
         'strip-calls = ["anote"]\nforbid = ["reviewer", "private remark"]\n'
-        '[[entry]]\nfile = "main.typ"\nformat = "pdf"\n'
+        '[[entry]]\nfile = "report.typ"\nformat = "pdf"\n'
         '[[entry]]\nfile = "web.typ"\nformat = "html"\n',
         encoding="utf-8",
     )
@@ -140,7 +140,7 @@ def test_export_end_to_end(private: Path, capsys):
     assert export.main([str(cfg)]) == 0
     files = sorted(p.relative_to(target).as_posix() for p in target.rglob("*") if p.is_file())
     assert "notes.md" not in files and "export.toml" not in files  # not read by Typst
-    assert {"main.typ", "web.typ", "body.typ", "refs.bib", "PROVENANCE.toml", "web/web.typ", "web/web.css"} <= set(files)
+    assert {"report.typ", "web.typ", "body.typ", "refs.bib", "PROVENANCE.toml", "web/web.typ", "web/web.css"} <= set(files)
     assert "web/epub.py" not in files  # Typst does not read it
     for f in target.rglob("*.typ"):
         text = f.read_text(encoding="utf-8")

@@ -1,5 +1,4 @@
 # Manifest of the paper, read by paper-helper (see examples/paper.toml for every key).
-# TODO: adapt
 schema = 1
 
 [paper]
@@ -14,7 +13,7 @@ version = "0.15.1"
 layer = "web"
 
 [[pdf]]
-entry = "main.typ"
+entry = "report.typ"
 name = "report.pdf"
 
 [web]

@@ -53,10 +53,10 @@ def test_compile_html_and_pdf(tmp_path: Path):
     assert "--features" in done.command and "html" in done.command
     assert (tmp_path / "a.html").read_text(encoding="utf-8").startswith("<!DOCTYPE html>")
     deps = tmp_path / "deps.json"
-    done = typst.compile(ARTICLE / "main.typ", tmp_path / "a.pdf", options=typst.Options(root=ARTICLE), deps=deps)
+    done = typst.compile(ARTICLE / "report.typ", tmp_path / "a.pdf", options=typst.Options(root=ARTICLE), deps=deps)
     assert done.ok and "--features" not in done.command
     read = {p.relative_to(ARTICLE.resolve()).as_posix() for p in typst.read_deps(deps) if p.is_relative_to(ARTICLE.resolve())}
-    assert {"main.typ", "body.typ", "refs.bib"} <= read and "web.typ" not in read
+    assert {"report.typ", "body.typ", "refs.bib"} <= read and "web.typ" not in read
 
 
 def test_compile_failure(tmp_path: Path):
@@ -74,7 +74,7 @@ def test_pdf_is_reproducible_with_a_timestamp(tmp_path: Path):
     def pdf(name: str, timestamp: int) -> bytes:
         out = tmp_path / name
         options = typst.Options(root=ARTICLE, creation_timestamp=timestamp, ignore_system_fonts=True)
-        assert typst.compile(ARTICLE / "main.typ", out, options=options).ok
+        assert typst.compile(ARTICLE / "report.typ", out, options=options).ok
         return out.read_bytes()
 
     assert pdf("a.pdf", 1700000000) == pdf("b.pdf", 1700000000) != pdf("c.pdf", 1800000000)
@@ -82,7 +82,7 @@ def test_pdf_is_reproducible_with_a_timestamp(tmp_path: Path):
 
 def test_evaluate(tmp_path: Path):
     assert typst.evaluate("query(heading).len()", ARTICLE / "web.typ", "html", typst.Options(root=ARTICLE)) == 3
-    assert typst.evaluate("sys.inputs.at(\"k\", default: \"none\")", ARTICLE / "main.typ", "pdf",
+    assert typst.evaluate("sys.inputs.at(\"k\", default: \"none\")", ARTICLE / "report.typ", "pdf",
                           typst.Options(root=ARTICLE, inputs={"k": "v"})) == "v"
     with pytest.raises(typst.TypstError, match="typst eval"):
-        typst.evaluate("1 +", ARTICLE / "main.typ", "pdf")
+        typst.evaluate("1 +", ARTICLE / "report.typ", "pdf")

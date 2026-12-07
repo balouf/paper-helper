@@ -1,0 +1,25 @@
+# This folder is published to https://github.com/balouf/paper-helper-demo with
+# `paper-helper publish --push`, run here: each commit there is a snapshot of
+# this folder. A private repository keeps the same file in the folder of a
+# paper; examples/publish.toml documents every key.
+
+[targets.github]
+remote = "https://github.com/balouf/paper-helper-demo.git"
+branch = "main"
+include = [
+    "report.typ", "web.typ", "meta.typ", "body.typ", "template.typ", "refs.bib", "web/",
+    "paper.toml", "pyproject.toml", "uv.lock", "notebooks/",
+    "README.md", ".gitignore", ".github/",
+]
+exclude = ["web/epub.py"]
+# The comments that say what to adapt belong to the skeleton, not to a paper.
+forbid = ["TODO: adapt"]
+test = ["paper-helper", "manifest", "paper.toml"]
+
+[targets.github.typst]
+# The vendored layer keeps its comments: its license notice and its version.
+keep = ["web/web.typ"]
+entries = [
+    { file = "report.typ", format = "pdf" },
+    { file = "web.typ", format = "html" },
+]

@@ -40,11 +40,18 @@ The repository holds:
     papers a documentation site mounts (`papers.toml`): see
     [`examples/paper.toml`](examples/paper.toml) and
     [`examples/papers.toml`](examples/papers.toml);
+  - `paper-helper init` creates the repository of a new paper, ready to build;
+- `.github/workflows/paper.yml` — the workflow a paper repository calls with one line,
+  pinned to a tag: each push builds the paper and its mini-site, the default branch
+  publishes the mini-site to GitHub Pages, a tag `v*` makes a release with the PDFs,
+  the bundle and their sums (`build-paper.yml` builds one paper, also for a
+  documentation site that mounts several);
 - `paper_helper/sphinx/` — a Sphinx extension for the sites that mount papers
   (install with the `site` extra): links from notebooks to the statements of a
   paper, styles, PDFs, a page for a missing paper; and the configuration of the
   mini-site of a paper;
-- `examples/` — a paper and a bilingual thesis, ready to copy;
+- `examples/` — a paper repository (the sources of the demonstration paper) and a
+  bilingual thesis, ready to copy;
 - `src/` — the guide, which also covers LaTeX conversion, bilingual PDF output and
   GitHub Pages deployment.
 
@@ -54,6 +61,7 @@ It targets **Typst 0.15.1**. HTML export is still experimental in Typst: pin the
 
 - [PhD thesis (2004)](https://balouf.github.io/phd-pagerank/) — Web Graphs, PageRank-like Importance Measures ([source](https://github.com/balouf/phd-pagerank))
 - [HDR thesis (2009)](https://balouf.github.io/hdr-p2p/) — On Peer-to-peer, Content Distribution, Acyclic Preference Networks ([source](https://github.com/balouf/hdr-p2p))
+- [Demonstration paper](https://balouf.github.io/paper-helper-demo/) — a paper repository built and released by the workflows of paper-helper ([source](https://github.com/balouf/paper-helper-demo), written in [`examples/article`](examples/article))
 
 ## Quick start
 
@@ -63,6 +71,16 @@ version):
 ```bash
 uv tool install git+https://github.com/balouf/paper-helper
 ```
+
+### A paper repository
+
+```bash
+paper-helper init my-paper --title "The Title of the Paper"
+```
+
+writes a paper that builds as it is (`paper-helper build`, then `paper-helper site`)
+and its GitHub workflow: push it to a repository whose Pages source is GitHub Actions,
+and tag `v1` for a release. The `TODO: adapt` comments say what to change.
 
 ### A paper, as one page
 

@@ -33,7 +33,7 @@ Each section of this guide is self-contained. Pick the ones you need:
 | [LaTeX to Typst](01-latex-to-typst.md) | Your thesis is currently in LaTeX |
 | [Bilingual PDF](02-bilingual-pdf.md) | You want French + English output |
 | [HTML Export](03-html-export.md) | You want a web version of a paper or a thesis |
-| [GitHub Deployment](04-github-deploy.md) | You want automated build + hosting of a thesis site |
+| [GitHub Deployment](04-github-deploy.md) | You want automated build + hosting of a thesis site, or a paper repository |
 | [Working with an LLM](05-llm-workflow.md) | You want to use AI assistants effectively |
 
 Already have a Typst project? Skip section 1.
@@ -68,18 +68,25 @@ paper_helper/           # the package behind the `paper-helper` command
   check.py              #   paper-helper check: did anything get lost on the way to HTML?
   head.py               #   paper-helper head: styles and metadata moved to <head>
   sync.py               #   paper-helper sync: copy the layer into a project
-  export.py             #   paper-helper export: the public sources of a paper
+  export.py, publish.py #   paper-helper export, publish: the public sources of a paper
+  init.py, skeleton/    #   paper-helper init: a new paper repository
+  build.py              #   paper-helper build, site: a paper, from paper.toml to its mini-site
+  sphinx/               #   a Sphinx extension for the sites that mount papers
+.github/workflows/
+  paper.yml             # the workflow a paper repository calls
 examples/
-  article/              # a paper: PDF and one web page
+  article/              # a paper repository: PDF, one web page, a notebook (the demonstration)
   thesis/               # a bilingual thesis: PDF and a site, with its build script
   torture/              # a deliberately hostile PDF template, the layer's test bench
 ```
 
 [`examples/article`](https://github.com/balouf/paper-helper/tree/main/examples/article)
 and [`examples/thesis`](https://github.com/balouf/paper-helper/tree/main/examples/thesis)
-are meant to be copied: each one builds as it is and holds its own copy of the
-layer. Follow the `TODO: adapt` comments. The guide sections below explain the
-reasoning behind each piece.
+build as they are and hold their own copy of the layer. A new paper starts with
+`paper-helper init`, which writes the layout of `examples/article` with `TODO: adapt`
+comments; a new thesis starts as a copy of `examples/thesis`, whose `TODO: adapt`
+comments say what to change. The guide sections below explain the reasoning behind
+each piece.
 
 
 ## Section overview
@@ -99,7 +106,8 @@ result, and the same output as an EPUB book.
 
 **[Section 4 -- GitHub Deployment](04-github-deploy.md)**
 Building a thesis site (languages, PDFs, EPUBs, search index) and publishing it to
-GitHub Pages automatically.
+GitHub Pages automatically; a paper repository, built and released by the workflows of
+paper-helper.
 
 **[Section 5 -- Working with an LLM](05-llm-workflow.md)**
 Practical advice for using large language models as coding partners throughout

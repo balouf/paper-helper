@@ -71,6 +71,15 @@ def test_build_is_reproducible(paper: Path, capsys):
         assert {i.date_time for i in z.infolist()} == {z.infolist()[0].date_time}
 
 
+def test_release_files(paper: Path, tmp_path: Path):
+    assets = tmp_path / "assets"
+    assert build.main([str(paper), "--repo", REPO_NAME, "--assets", str(assets)]) == 0
+    assert sorted(p.name for p in assets.iterdir()) == ["SHA256SUMS", "article-bundle.zip", "report.pdf"]
+    sums = (assets / "SHA256SUMS").read_text(encoding="utf-8").splitlines()
+    assert sums == [f"{build.sha256(assets / n)}  {n}" for n in ("report.pdf", "article-bundle.zip")]
+    assert build.main([str(paper), "--repo", REPO_NAME, "--assets", str(assets)]) == 1  # not a new folder
+
+
 def test_bundle_manifest(paper: Path):
     out = run(paper).folder
     built = manifest.load_paper(out / "paper.toml", bundle=True)
@@ -121,6 +130,7 @@ def test_repository_from_the_origin(paper: Path, monkeypatch):
     (("paper.toml", "[typst]\nversion = \"", "[typst]\nversion = \"0.0.1\" # "), "typst 0.0.1 is required"),
     (("paper.toml", 'entry = "web.typ"', 'entry = "web.typ"\nformat = "bundle"'), "multi-page web edition"),
     (("paper.toml", 'package = "numpy"', 'package = "scipy"'), "'scipy' is not locked"),
+    (("web.typ", '("PDF", "report.pdf")', '("PDF", "main.pdf")'), "web.typ links main.pdf, which the build does not"),
 ])
 def test_refused(paper: Path, change, message):
     path, old, new = change
@@ -144,7 +154,7 @@ def test_stored_pdf(paper: Path):
     pdf = paper / "paper.pdf"
     pdf.write_bytes(b"%PDF-1.4 stored")
     digest = build.sha256(pdf)
-    edit(paper / "paper.toml", '[[pdf]]\nentry = "main.typ"\nname = "report.pdf"',
+    edit(paper / "paper.toml", '[[pdf]]\nentry = "report.typ"\nname = "report.pdf"',
          f'[[pdf]]\nfile = "paper.pdf"\nsha256 = "{"0" * 64}"\nname = "report.pdf"')
     commit(paper)
     with pytest.raises(build.BuildError, match="paper.toml says 0000"):
@@ -165,8 +175,10 @@ def test_executed_notebook_comes_from_the_cache(paper: Path, capsys):
     executed = json.loads(json.dumps(nb))
     executed["cells"][1]["outputs"][0]["data"]["text/plain"] = ["computed by a previous build"]
     notebooks.write(executed, cache / f"figures-{key}.ipynb")
+    notebooks.write(nb, cache / "figures-0123456789abcdef.ipynb")  # an earlier version of the notebook
     out = run(paper).folder
     assert "figures.ipynb: ci (cache)" in capsys.readouterr().out
+    assert sorted(p.name for p in cache.iterdir()) == [f"figures-{key}.ipynb"]  # the stale entry is gone
     built = json.loads((out / "figures.ipynb").read_text(encoding="utf-8"))
     assert built["cells"][2]["outputs"][0]["data"]["text/plain"] == ["computed by a previous build"]
     assert built["cells"][1]["source"][0].startswith("> Outputs computed by the build of this page, with `numpy`")

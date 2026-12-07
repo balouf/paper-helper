@@ -1,8 +1,8 @@
 # GitHub Deployment
 
-This chapter covers building a thesis site and publishing it to GitHub Pages on every
-push. A single-page paper needs none of this: `typst compile` writes one HTML file that
-you host wherever you like (see the end of this chapter).
+This chapter covers two deployments to GitHub Pages: a thesis site, built by a script of
+its own on every push; and a paper repository, built and released by the workflows of
+paper-helper ([A paper repository](#a-paper-repository), at the end of this chapter).
 
 ## Repository Structure
 
@@ -161,21 +161,81 @@ pin a tag or a commit after `@`:
 The reference projects [phd-pagerank](https://github.com/balouf/phd-pagerank) and
 [hdr-p2p](https://github.com/balouf/hdr-p2p) follow this structure.
 
-## Publishing a single-page paper
+## A paper repository
+
+A paper gets a repository of its own, which `paper-helper init` creates:
+
+```bash
+paper-helper init my-paper --title "The Title of the Paper"
+```
+
+```
+my-paper/
+├── .github/workflows/paper.yml   # one call to the workflow of paper-helper, at a tag
+├── paper.toml                    # the manifest: slug, title, authors, editions, notebooks
+├── report.typ                    # PDF entry point
+├── web.typ                       # web entry point: one page
+├── meta.typ, body.typ            # metadata and sections, shared by both entries
+├── template.typ                  # content rules (both editions) and PDF layout
+├── refs.bib
+├── pyproject.toml                # the environment of the notebooks (then `uv lock`)
+└── web/                          # the web layer, vendored
+```
+
+It builds as it is; the `TODO: adapt` comments say what to change.
+[`examples/paper.toml`](https://github.com/balouf/paper-helper/blob/main/examples/paper.toml)
+documents every key of the manifest: identifiers (HAL, arXiv, DOI), notebooks, the
+package whose pinned version the notebooks announce.
+
+`paper-helper build` writes everything to `_build/`: the PDFs (byte-reproducible: the
+creation date is the date of the commit, system fonts are ignored), the web edition as
+a page of a Sphinx site, the notebooks with a banner that says where their outputs come
+from, a home page (`site/index.md` if you write one), and `<slug>-bundle.zip`, whose
+bytes depend only on the commit. `paper-helper site` turns that into the mini-site of
+the paper (it needs the `site` extra, and pandoc for notebooks).
+
+A notebook is `stored` (the build keeps the outputs the authors saved) or `ci` (the build
+executes it with `uv run --frozen`, in the environment `uv.lock` pins; an executed
+notebook is cached until its code, `uv.lock` or its declared inputs change).
+
+The workflow does the same on GitHub, with Typst at the version `paper.toml` pins and
+paper-helper at the version the `uses:` line pins:
+
+- **each push and pull request**: build, then the mini-site;
+- **the default branch**: the mini-site goes to GitHub Pages (Settings > Pages > Source:
+  GitHub Actions);
+- **a tag `v1`, `v2`, …**: a release with the PDFs, the bundle and their `SHA256SUMS`.
+  A PDF deposited on an archive (HAL, arXiv) is best the one of the release: its sum is
+  in the notes.
+
+To move to a new version of paper-helper, change the tag of the `uses:` line.
+
+[paper-helper-demo](https://github.com/balouf/paper-helper-demo) is such a repository,
+with its [mini-site](https://balouf.github.io/paper-helper-demo/) and its
+[releases](https://github.com/balouf/paper-helper-demo/releases). Its sources are
+[`examples/article`](https://github.com/balouf/paper-helper/tree/main/examples/article).
+
+### From a private repository
+
+A paper often lives in a private repository first: margin notes, reviews, other
+venues. Keep its folder there, with the files above and a `publish.toml`, and publish
+it with `paper-helper publish --push`: the public repository receives one snapshot
+commit of the folder, whose Typst sources lose their comments and margin notes and are
+checked to build the same PDF and HTML.
+[`examples/publish.toml`](https://github.com/balouf/paper-helper/blob/main/examples/publish.toml)
+documents every key; `examples/article` publishes paper-helper-demo this way. List the
+vendored layer under `keep`: its header holds its license notice and its version.
+
+### Without a repository
 
 `typst compile --features html web.typ paper.html` gives one file with everything
-inside. Typical homes for it:
-
-- next to the PDF, on your own page or a project site (a documentation site can copy
-  it as a static file);
-- GitHub Pages, as the only file of an artifact.
-
-If the sources are private (a paper under review, margin notes), build the page on
-your side and publish only the generated file.
+inside, which you host wherever you like: next to the PDF on your own page, or as a
+static file of a documentation site. If the sources are private, build the page on
+your side and publish only that file.
 
 ## Reusable workflows: what GitHub Actions does
 
-The workflows that build papers (coming with paper-helper 0.6.0) are reusable: a paper
+The workflows that build papers (since paper-helper 0.6.0) are reusable: a paper
 repository calls them with `uses: balouf/paper-helper/.github/workflows/paper.yml@<tag>`.
 Their design rests on the behaviors below, checked on 2026-12-05 and 2026-12-06 with
 probe workflows in this repository and in

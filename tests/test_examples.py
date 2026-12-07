@@ -61,7 +61,7 @@ EXAMPLES = {
 
 # PDF editions: (working directory, arguments of `typst compile`)
 PDFS = {
-    "article": ("examples/article", ["main.typ"]),
+    "article": ("examples/article", ["report.typ"]),
     "torture": (".", ["--root", ".", "examples/torture/main.typ"]),
     "thesis-fr": ("examples/thesis", ["--input", "lang=fr", "main.typ"]),
     "thesis-en": ("examples/thesis", ["--input", "lang=en", "main.typ"]),

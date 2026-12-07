@@ -234,3 +234,15 @@ def test_command(capsys):
     assert '"slug": "older-paper"' in capsys.readouterr().out
     assert manifest.main([str(EXAMPLES / "export.toml")]) == 1
     assert "unknown key `slug`" in capsys.readouterr().err
+
+
+def test_github_output(tmp_path: Path, monkeypatch, capsys):
+    out = tmp_path / "github_output"
+    out.write_text("earlier=1\n", encoding="utf-8")
+    monkeypatch.setenv("GITHUB_OUTPUT", str(out))
+    assert manifest.main([str(EXAMPLES / "article" / "paper.toml"), "--github-output"]) == 0
+    expected = "slug=article\ntypst=0.15.1\nnotebooks=true\nci-notebooks=false\n"
+    assert out.read_text(encoding="utf-8") == "earlier=1\n" + expected  # appended
+    assert capsys.readouterr().out == expected
+    assert manifest.main([str(EXAMPLES / "papers.toml"), "--github-output"]) == 1
+    assert "--github-output reads a paper.toml" in capsys.readouterr().err

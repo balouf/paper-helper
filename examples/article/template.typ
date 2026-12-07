@@ -3,8 +3,6 @@
 //
 //   content-rules   what the paper means: numbering. Both editions.
 //   layout          how the PDF looks: page, fonts, title block. PDF only.
-//
-// TODO: adapt — replace with the template of your venue, keeping the split.
 
 #let content-rules(doc) = {
   set heading(numbering: "1.1")

@@ -289,13 +289,13 @@ section[role="doc-endnotes"] li { margin-bottom: 0.5em; }
 .article-header .meta { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0.3em 1em; margin: 0 0 1rem; font-size: 0.9em; color: var(--color-text-muted); }
 .article-header .meta dt { font-weight: 600; }
 .article-header .meta dd { margin: 0; overflow-wrap: anywhere; }
-</style><ul class="authors"><li><span class="name">Ada Lovelace</span> <a class="orcid" href="https://orcid.org/0000-0000-0000-0000" title="ORCID 0000-0000-0000-0000">iD</a><span class="affil">Analytical Engine Works, London</span></li><li><span class="name">Alan Turing</span><span class="affil">Bletchley Park</span></li></ul><p class="links"><a href="main.pdf">PDF</a></p></div>
+</style><ul class="authors"><li><span class="name">Ada Lovelace</span> <a class="orcid" href="https://orcid.org/0000-0000-0000-0000" title="ORCID 0000-0000-0000-0000">iD</a><span class="affil">Analytical Engine Works, London</span></li><li><span class="name">Alan Turing</span><span class="affil">Bletchley Park</span></li></ul><p class="links"><a href="report.pdf">PDF</a></p></div>
 ```
 
 ## Abstract
 
 ```{raw} html
-<div class="typst article-header"><div class="abstract">This paper compiles to a PDF and to a self-contained web page from the same sections. The web edition keeps the mathematics as MathML, the statements and their numbers, the figures and every cross-reference.</div><p class="keywords"><strong>Keywords</strong>: typst, html export, mathml</p></div>
+<div class="typst article-header"><div class="abstract">This paper compiles to a PDF and to a self-contained web page from the same sections. The web edition keeps the mathematics as MathML, the statements and their numbers, the figures and every cross-reference. This is the demonstration paper of paper-helper; it reports no research.</div><p class="keywords"><strong>Keywords</strong>: typst, html export, mathml</p></div>
 ```
 
 {#sec-intro}

@@ -49,6 +49,7 @@ from paper_helper import __version__, check, manifest, notebooks, typst, web_to_
 
 GITHUB = re.compile(r"github\.com[:/]([A-Za-z0-9-]+/[A-Za-z0-9._-]+?)(?:\.git)?/?$")
 LAYER_VERSION = re.compile(r"// Version (\d+\.\d+\.\d+)")
+PDF_LINK = re.compile(r'href="([^":/?#]+\.pdf)"')  # a PDF next to the page (no scheme, no folder)
 STAMP_INPUT = "paper-helper-stamp"  # sys.inputs entry: a template may print the pinned version in its PDF
 
 
@@ -171,6 +172,12 @@ def build_web(paper: manifest.Paper, root: Path, dest: Path, options: typst.Opti
         if report["errors"] or (web.check == "strict" and report["warnings"]):
             raise BuildError(f"paper-helper check failed on {web.entry}" + (" (strict)" if not report["errors"] else ""))
     page = web_to_sphinx.convert(html.read_text(encoding="utf-8"), web.title, css.read_text(encoding="utf-8"), banner)
+    # The page sits next to the PDFs of the build: a relative link to another PDF is dangling.
+    built = {pdf.name for pdf in paper.pdfs}
+    dangling = sorted({h for h in PDF_LINK.findall(page) if h not in built})
+    if dangling:
+        raise BuildError(f"{web.entry} links {', '.join(dangling)}, which the build does not write next to the page "
+                         f"(the PDFs of paper.toml: {', '.join(sorted(built)) or 'none'})")
     (dest / "report.md").write_text(page, encoding="utf-8", newline="\n")
     print(f"  report.md: web edition of {web.entry}, {len(page) // 1024} KiB")
 
@@ -385,14 +392,33 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
     p.add_argument("--out", type=Path, help="output folder (default: ROOT/_build)")
     p.add_argument("--cache", type=Path, help="cache of the executed notebooks (default: OUT/cache)")
     p.add_argument("--repo", help="OWNER/NAME of the repository (default: from the origin remote)")
+    p.add_argument("--assets", type=Path,
+                   help="also write the files of a release to this new folder: the PDFs, the bundle, SHA256SUMS")
     args = p.parse_args(argv)
     out = args.out or args.root / "_build"
     try:
-        build(args.root, out, args.cache or out / "cache", args.repo)
+        if args.assets is not None and args.assets.exists() and (not args.assets.is_dir() or any(args.assets.iterdir())):
+            raise BuildError(f"--assets {args.assets}: the folder must be new or empty")
+        built = build(args.root, out, args.cache or out / "cache", args.repo)
+        if args.assets is not None:
+            names = write_assets(built, args.assets)
+            print(f"  release files in {args.assets}: {', '.join(names)}")
     except BuildError as e:
         print(f"build: {e}", file=sys.stderr)
         return 1
     return 0
+
+
+def write_assets(built: Built, dest: Path) -> list[str]:
+    """The files a release publishes: the PDFs, the bundle, and their SHA256SUMS (in the format of sha256sum)."""
+    paper = manifest.load_paper(built.folder / "paper.toml", bundle=True)
+    sources = [built.folder / pdf.name for pdf in paper.pdfs] + [built.bundle]
+    dest.mkdir(parents=True, exist_ok=True)
+    for source in sources:
+        shutil.copyfile(source, dest / source.name)
+    sums = "".join(f"{sha256(dest / s.name)}  {s.name}\n" for s in sources)
+    (dest / "SHA256SUMS").write_text(sums, encoding="utf-8", newline="\n")
+    return [s.name for s in sources] + ["SHA256SUMS"]
 
 
 def site_main(argv: list[str] | None = None, prog: str | None = None) -> int:

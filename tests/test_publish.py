@@ -218,7 +218,7 @@ def typst_setup(setup):
         'include = ["README.md", "*.typ", "refs.bib", "web/"]\nexclude = ["draft.typ", "web/epub.py"]\n'
         f'forbid = ["venue", "secret"]\ntest = {TESTS}\n'
         '[targets.github.typst]\nstrip-calls = ["anote"]\n'
-        'entries = [{file = "main.typ", format = "pdf"}, {file = "web.typ", format = "html"}]\n',
+        'entries = [{file = "report.typ", format = "pdf"}, {file = "web.typ", format = "html"}]\n',
         encoding="utf-8",
     )
     commit(private, "article")
@@ -230,7 +230,7 @@ def test_typst_sources_are_cleaned(typst_setup, tmp_path: Path, capsys):
     assert run(remote, "--push") == 0
     assert "outputs identical" in capsys.readouterr().out
     files = public_files(remote, tmp_path)
-    assert {"main.typ", "web.typ", "body.typ", "meta.typ", "template.typ", "refs.bib", "web/web.typ"} <= set(files)
+    assert {"report.typ", "web.typ", "body.typ", "meta.typ", "template.typ", "refs.bib", "web/web.typ"} <= set(files)
     assert "draft.typ" not in files and "web/epub.py" not in files
     body = files["body.typ"]
     assert "secret" not in body and "#anote" not in body and "//! Public remark." in body

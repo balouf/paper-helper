@@ -23,6 +23,7 @@ import copy
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -146,6 +147,11 @@ def build_notebook(spec: manifest.Notebook, root: Path, dest: Path, cache: Path,
         else:
             execute(source, cached, root, spec.timeout)
             origin = "executed"
+        # Earlier executions of this notebook will not be used again: the cache keeps the current one only.
+        entry = re.compile(re.escape(spec.name) + r"-[0-9a-f]{16}\.ipynb")
+        for stale in cache.iterdir():
+            if stale != cached and entry.fullmatch(stale.name):
+                stale.unlink()
         nb = read(cached)
     write(stamp(nb, banner_text(spec.execute, pinned, package)), dest / f"{spec.name}.ipynb")
     return origin

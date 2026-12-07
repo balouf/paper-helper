@@ -1,0 +1,22 @@
+# Builds the paper with the workflows of paper-helper, pinned to one version.
+# Each push: the PDFs, the web edition, the notebooks and the bundle. On the
+# default branch: the mini-site on GitHub Pages (Settings > Pages > Source:
+# GitHub Actions). A tag v*: a release with the PDFs, the bundle and their sums.
+name: Paper
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  paper:
+    permissions:
+      contents: write  # the release of a tag
+      pages: write     # the mini-site
+      id-token: write  # the mini-site
+    uses: balouf/paper-helper/.github/workflows/paper.yml@__REF__

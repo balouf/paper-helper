@@ -1,0 +1,35 @@
+# Manifest of the paper, read by paper-helper. Every key:
+# https://github.com/balouf/paper-helper/blob/main/examples/paper.toml
+# TODO: adapt
+schema = 1
+
+[paper]
+slug = "__SLUG__"
+title = __TITLE__
+authors = [{ name = "First Author" }]
+year = __YEAR__
+
+# Identifiers, once the paper has them (hal, arxiv, doi, swh).
+# [ids]
+# hal = "hal-01234567"
+
+[typst]
+version = "__TYPST__"
+layer = "web"
+
+[[pdf]]
+entry = "report.typ"
+name = "report.pdf"
+
+[web]
+entry = "web.typ"
+
+# A notebook is `stored` (the build keeps the outputs saved by the authors) or
+# `ci` (the build executes it in the environment of uv.lock).
+# [[notebooks]]
+# path = "notebooks/figures.ipynb"
+# execute = "stored"
+
+# The package whose version, as uv.lock pins it, the notebooks announce.
+# [stamp]
+# package = "numpy"

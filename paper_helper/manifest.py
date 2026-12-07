@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 import tomllib
@@ -571,14 +572,35 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
     p = argparse.ArgumentParser(prog=prog, description=__doc__.splitlines()[0])
     p.add_argument("file", nargs="?", type=Path, default=Path("paper.toml"), help="manifest (default: paper.toml)")
     p.add_argument("--json", action="store_true", help="print the manifest as JSON")
+    p.add_argument("--github-output", action="store_true",
+                   help="for a paper.toml: write what a workflow needs to $GITHUB_OUTPUT (printed when it is unset)")
     args = p.parse_args(argv)
     try:
         m = load_any(args.file)
+        if args.github_output and not isinstance(m, Paper):
+            raise ManifestError(f"{args.file}: --github-output reads a paper.toml")
     except ManifestError as e:
         print(e, file=sys.stderr)
         return 1
+    if args.github_output:
+        lines = [f"{k}={v}\n" for k, v in github_outputs(m).items()]
+        if path := os.environ.get("GITHUB_OUTPUT"):
+            with open(path, "a", encoding="utf-8", newline="\n") as f:
+                f.writelines(lines)
+        print("".join(lines), end="")
+        return 0
     print(json.dumps(jsonable(m), indent=2, ensure_ascii=False) if args.json else "\n".join(summary(m)))
     return 0
+
+
+def github_outputs(paper: Paper) -> dict[str, str]:
+    """The facts of a paper.toml that the workflows of paper-helper branch on."""
+    return {
+        "slug": paper.slug,
+        "typst": paper.typst.version if paper.typst else "",
+        "notebooks": "true" if paper.notebooks else "false",
+        "ci-notebooks": "true" if any(nb.execute == "ci" for nb in paper.notebooks) else "false",
+    }
 
 
 if __name__ == "__main__":
