@@ -6,6 +6,9 @@
 [targets.github]
 remote = "https://github.com/balouf/paper-helper-demo.git"
 branch = "main"
+# The tags v* of paper-helper are its own versions: a tag demo-v<N> on the
+# exported commit becomes the tag v<N> of the demonstration, hence its release.
+tag-prefix = "demo-"
 include = [
     "report.typ", "web.typ", "meta.typ", "body.typ", "template.typ", "refs.bib", "web/",
     "paper.toml", "pyproject.toml", "uv.lock", "notebooks/",
