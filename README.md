@@ -78,9 +78,11 @@ uv tool install git+https://github.com/balouf/paper-helper
 paper-helper init my-paper --title "The Title of the Paper"
 ```
 
-writes a paper that builds as it is (`paper-helper build`, then `paper-helper site`)
-and its GitHub workflow: push it to a repository whose Pages source is GitHub Actions,
-and tag `v1` for a release. The `TODO: adapt` comments say what to change.
+writes a paper that builds as it is (`paper-helper build`, then `paper-helper site`):
+`my-paper.typ` for the PDF, `my-paper-web.typ` for the web edition (`--name` names them
+otherwise), and its GitHub workflow. Push it to a repository whose Pages source is
+GitHub Actions, and tag `v1` for a release. The `TODO: adapt` comments say what to
+change.
 
 ### A paper, as one page
 

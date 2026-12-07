@@ -1,9 +1,9 @@
 // Web edition, one self-contained HTML page:
-//   typst compile --features html web.typ paper.html
+//   typst compile --features html __WEB__.typ paper.html
 // The same page as an EPUB book:
 //   uv run web/epub.py paper.html -o paper.epub
 //
-// Same sections as report.typ. No layout template: the web layer (web/web.typ, a
+// Same sections as __PDF__.typ. No layout template: the web layer (web/web.typ, a
 // vendored copy from paper-helper) supplies headings, title block and figure
 // handling. Order matters: rules that replace elements, then web-rules.
 
@@ -18,7 +18,7 @@
   authors: authors,
   abstract: abstract,
   keywords: keywords,
-  links: (("PDF", "report.pdf"),),
+  links: (("PDF", "__PDF__.pdf"),),
 )
 
 #include "body.typ"

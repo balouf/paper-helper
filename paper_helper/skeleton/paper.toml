@@ -18,11 +18,11 @@ version = "__TYPST__"
 layer = "web"
 
 [[pdf]]
-entry = "report.typ"
-name = "report.pdf"
+entry = "__PDF__.typ"
+name = "__PDF__.pdf"
 
 [web]
-entry = "web.typ"
+entry = "__WEB__.typ"
 
 # A notebook is `stored` (the build keeps the outputs saved by the authors) or
 # `ci` (the build executes it in the environment of uv.lock).

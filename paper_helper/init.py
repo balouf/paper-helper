@@ -1,13 +1,13 @@
 """Create the repository of a paper, ready to build.
 
-    paper-helper init DIR [--slug SLUG] [--title TITLE]
+    paper-helper init DIR [--slug SLUG] [--title TITLE] [--name NAME]
 
-DIR (new, or empty) receives a paper that builds as it is: report.typ (the PDF)
-and web.typ (the web edition) over the same sections, the web layer vendored in
-web/, paper.toml, pyproject.toml (the environment of the notebooks),
-.gitignore, a README, and .github/workflows/paper.yml, which calls the workflow
-of this version of paper-helper on GitHub. The `TODO: adapt` comments say what
-to change.
+DIR (new, or empty) receives a paper that builds as it is: NAME.typ (the PDF,
+NAME.pdf) and NAME-web.typ (the web edition) over the same sections, NAME being
+the slug unless given; the web layer vendored in web/, paper.toml,
+pyproject.toml (the environment of the notebooks), .gitignore, a README, and
+.github/workflows/paper.yml, which calls the workflow of this version of
+paper-helper on GitHub. The `TODO: adapt` comments say what to change.
 """
 
 from __future__ import annotations
@@ -26,6 +26,9 @@ from paper_helper import __version__, manifest, sync
 SKELETON = files("paper_helper") / "skeleton"
 # Files of the skeleton stored under another name than the one they get.
 RENAMED = {"gitignore": ".gitignore", "workflow.yml": ".github/workflows/paper.yml"}
+# The entries, named after the paper: (name in the skeleton, name of the file as a function of NAME).
+ENTRIES = {"report.typ": "{}.typ", "web.typ": "{}-web.typ"}
+NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
 RELEASE = re.compile(r"\d+\.\d+\.\d+")
 CHECKED_WITH = re.compile(r"checked with Typst (\d+\.\d+\.\d+)")
 
@@ -63,10 +66,17 @@ def default_slug(dest: Path) -> str:
     return re.sub(r"[^a-z0-9]+", "-", dest.resolve().name.lower()).strip("-")
 
 
-def init(dest: Path, slug: str, title: str) -> list[str]:
-    """Write the skeleton into dest; return the warnings."""
+def init(dest: Path, slug: str, title: str, name: str | None = None) -> list[str]:
+    """Write the skeleton into dest, its entries named after name (default, the slug); return the warnings."""
     if not manifest.SLUG.fullmatch(slug):
         raise InitError(f"{slug!r} is not a slug (lowercase letters and digits, separated by - or _): give --slug")
+    name = name or slug
+    if not NAME.fullmatch(name):
+        raise InitError(f"{name!r} cannot name the entries (letters, digits, - and _): give --name")
+    entries = {item: pattern.format(name) for item, pattern in ENTRIES.items()}
+    others = {RENAMED.get(item.name, item.name) for item in SKELETON.iterdir() if item.name not in ENTRIES}
+    if clash := sorted(set(entries.values()) & others):
+        raise InitError(f"--name {name}: {', '.join(clash)} is a file of the skeleton, choose another name")
     if dest.exists() and (not dest.is_dir() or any(dest.iterdir())):
         raise InitError(f"{dest} exists and is not an empty folder")
     ref, warning = workflow_ref()
@@ -74,12 +84,13 @@ def init(dest: Path, slug: str, title: str) -> list[str]:
     values = {
         "__SLUG__": slug, "__TITLE__": literal, "__TITLE_TEXT__": title, "__REF__": ref,
         "__YEAR__": str(datetime.date.today().year), "__TYPST__": typst_version(),
+        "__PDF__": Path(entries["report.typ"]).stem, "__WEB__": Path(entries["web.typ"]).stem,
     }
     for item in sorted(SKELETON.iterdir(), key=lambda t: t.name):
         text = item.read_text(encoding="utf-8")
         for token, value in values.items():
             text = text.replace(token, value)
-        target = dest / RENAMED.get(item.name, item.name)
+        target = dest / (entries.get(item.name) or RENAMED.get(item.name, item.name))
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(text, encoding="utf-8", newline="\n")
     web = dest / "web"
@@ -96,9 +107,10 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
     p.add_argument("dest", type=Path, help="the folder of the new repository (new, or empty)")
     p.add_argument("--slug", help="the slug of the paper, its folder in a site (default: from the name of DEST)")
     p.add_argument("--title", default="Title of the Paper", help="the title of the paper")
+    p.add_argument("--name", help="the entries are NAME.typ (PDF) and NAME-web.typ (web edition); default: the slug")
     args = p.parse_args(argv)
     try:
-        warnings = init(args.dest, args.slug or default_slug(args.dest), args.title)
+        warnings = init(args.dest, args.slug or default_slug(args.dest), args.title, args.name)
     except (InitError, manifest.ManifestError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1

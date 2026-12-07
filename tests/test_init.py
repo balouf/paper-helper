@@ -28,8 +28,8 @@ def test_init(tmp_path: Path, capsys):
     assert init.main([str(dest), "--title", 'Pairs, "quotes" & #signs']) == 0
     assert "created" in capsys.readouterr().out
     assert created(dest) == [
-        ".github/workflows/paper.yml", ".gitignore", "README.md", "body.typ", "meta.typ", "paper.toml",
-        "pyproject.toml", "refs.bib", "report.typ", "template.typ", "web.typ",
+        ".github/workflows/paper.yml", ".gitignore", "README.md", "body.typ", "meta.typ", "paper-of-mine-web.typ",
+        "paper-of-mine.typ", "paper.toml", "pyproject.toml", "refs.bib", "template.typ",
         "web/web-content.css", "web/web.css", "web/web.typ",
     ]
     for name in created(dest):
@@ -37,6 +37,9 @@ def test_init(tmp_path: Path, capsys):
     paper = manifest.load_paper(dest / "paper.toml")
     assert (paper.slug, paper.title) == ("paper-of-mine", 'Pairs, "quotes" & #signs')
     assert paper.typst.version == init.typst_version()
+    assert (paper.pdfs[0].entry, paper.pdfs[0].name, paper.web.entry) == (
+        "paper-of-mine.typ", "paper-of-mine.pdf", "paper-of-mine-web.typ")
+    assert '("PDF", "paper-of-mine.pdf")' in (dest / "paper-of-mine-web.typ").read_text(encoding="utf-8")
     assert (dest / "web" / "web.typ").read_bytes() == (sync.LAYER / "web.typ").read_bytes()
     assert '#let title = "Pairs, \\"quotes\\" & #signs"' in (dest / "meta.typ").read_text(encoding="utf-8")
     ref, _ = init.workflow_ref()
@@ -51,7 +54,18 @@ def test_refused(tmp_path: Path, capsys):
     assert "is not an empty folder" in capsys.readouterr().err
     assert init.main([str(tmp_path / "new"), "--slug", "Not A Slug"]) == 1
     assert "is not a slug" in capsys.readouterr().err
+    assert init.main([str(tmp_path / "new"), "--name", "meta"]) == 1
+    assert "meta.typ is a file of the skeleton" in capsys.readouterr().err
+    assert init.main([str(tmp_path / "new"), "--name", "a.typ"]) == 1
+    assert "cannot name the entries" in capsys.readouterr().err
     assert not (tmp_path / "new").exists()
+
+
+def test_name(tmp_path: Path):
+    assert init.main([str(tmp_path / "vampires"), "--name", "report"]) == 0
+    paper = manifest.load_paper(tmp_path / "vampires" / "paper.toml")
+    assert (paper.slug, paper.pdfs[0].entry, paper.pdfs[0].name, paper.web.entry) == (
+        "vampires", "report.typ", "report.pdf", "report-web.typ")
 
 
 def test_workflow_ref(monkeypatch):
@@ -64,11 +78,13 @@ def test_workflow_ref(monkeypatch):
 
 @pytest.mark.parametrize("name", ["report.typ", "web.typ", "template.typ", "gitignore"])
 def test_skeleton_follows_the_example(name: str):
-    """The files the skeleton shares with examples/article differ only by their TODO comments."""
-    def lines(path: Path) -> list[str]:
-        return [x for x in path.read_text(encoding="utf-8").splitlines() if "TODO: adapt" not in x]
+    """The files the skeleton shares with examples/article differ only by their TODO comments
+    (examples/article names its entries report.typ and web.typ)."""
+    def lines(text: str) -> list[str]:
+        return [x for x in text.splitlines() if "TODO: adapt" not in x]
+    skeleton = (init.SKELETON / name).read_text(encoding="utf-8").replace("__PDF__", "report").replace("__WEB__", "web")
     example = ARTICLE / init.RENAMED.get(name, name)
-    assert lines(init.SKELETON / name) == lines(example)
+    assert lines(skeleton) == lines(example.read_text(encoding="utf-8"))
 
 
 def test_a_new_paper_builds(tmp_path: Path):
@@ -81,7 +97,7 @@ def test_a_new_paper_builds(tmp_path: Path):
         subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.org", *args], cwd=dest, check=True,
                        capture_output=True)
     built = build.build(dest, dest / "_build", dest / "_build" / "cache", "example/paper-fresh")
-    assert sorted(p.name for p in built.folder.iterdir()) == ["index.md", "paper.toml", "report.md", "report.pdf"]
+    assert sorted(p.name for p in built.folder.iterdir()) == ["fresh.pdf", "index.md", "paper.toml", "report.md"]
 
 
 def test_the_example_pins_a_release():

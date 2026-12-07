@@ -1,4 +1,4 @@
-// Metadata shared by report.typ (PDF) and web.typ (HTML).
+// Metadata shared by __PDF__.typ (PDF) and __WEB__.typ (HTML).
 // TODO: adapt (paper.toml repeats the title and the authors)
 
 #let title = __TITLE__

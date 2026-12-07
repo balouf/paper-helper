@@ -173,8 +173,8 @@ paper-helper init my-paper --title "The Title of the Paper"
 my-paper/
 ├── .github/workflows/paper.yml   # one call to the workflow of paper-helper, at a tag
 ├── paper.toml                    # the manifest: slug, title, authors, editions, notebooks
-├── report.typ                    # PDF entry point
-├── web.typ                       # web entry point: one page
+├── my-paper.typ                  # PDF entry point (my-paper.pdf)
+├── my-paper-web.typ              # web entry point: one page
 ├── meta.typ, body.typ            # metadata and sections, shared by both entries
 ├── template.typ                  # content rules (both editions) and PDF layout
 ├── refs.bib
@@ -182,7 +182,9 @@ my-paper/
 └── web/                          # the web layer, vendored
 ```
 
-It builds as it is; the `TODO: adapt` comments say what to change.
+It builds as it is; the `TODO: adapt` comments say what to change. The entries are
+named after the slug, so that the files of several papers open side by side are told
+apart; `--name` chooses another name, and `paper.toml` may name any entry and any PDF.
 [`examples/paper.toml`](https://github.com/balouf/paper-helper/blob/main/examples/paper.toml)
 documents every key of the manifest: identifiers (HAL, arXiv, DOI), notebooks, the
 package whose pinned version the notebooks announce.
