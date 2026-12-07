@@ -209,6 +209,11 @@ def test_executed_notebook(paper: Path, capsys):
 @pytest.mark.skipif(shutil.which("pandoc") is None, reason="nbsphinx needs pandoc")
 def test_site(paper: Path):
     edit(paper / "paper.toml", "[typst]", '[hub]\ncanonical = "https://example.github.io/pkg/papers/article/"\n\n[typst]')
+    # A notebook saved by Jupyter names the lexer of IPython for its code cells.
+    path = paper / "notebooks" / "figures.ipynb"
+    nb = json.loads(path.read_text(encoding="utf-8"))
+    nb["metadata"]["language_info"] = {"name": "python", "pygments_lexer": "ipython3"}
+    path.write_text(json.dumps(nb), encoding="utf-8")
     commit(paper)
     folder = run(paper).folder
     site = build.site(folder, paper / "_build" / "site")
@@ -216,7 +221,10 @@ def test_site(paper: Path):
     report = (site / "papers" / "article" / "report.html").read_text(encoding="utf-8")
     assert '<link rel="canonical" href="https://example.github.io/pkg/papers/article/report.html"' in report
     assert "paper-helper-banner" in report
-    assert 'href="report.html#thm-gauss"' in (site / "papers" / "article" / "figures.html").read_text(encoding="utf-8")
+    notebook = (site / "papers" / "article" / "figures.html").read_text(encoding="utf-8")
+    assert 'href="report.html#thm-gauss"' in notebook
+    # Code cells are highlighted: the `site` extra brings that lexer.
+    assert '<span class="kn">import</span>' in notebook
     assert (site / "papers" / "article" / "report.pdf").read_bytes().startswith(b"%PDF")
 
 

@@ -24,6 +24,8 @@ site = [
     "nbsphinx>=0.9.7",
     "myst-parser[linkify]>=4.0.1",
     "sphinx-copybutton>=0.5.2",
+    # The Pygments lexer `ipython3`, which notebooks name for their code cells.
+    "ipython>=8.0",
 ]
 
 [project.urls]
