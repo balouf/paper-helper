@@ -5,7 +5,7 @@
 """epub.py — package a web edition made with web.typ as an EPUB 3 book.
 
 Source: https://github.com/balouf/paper-helper (MIT)
-Version 0.6.0 (2026-12-08), checked with Typst 0.15.1 and EPUBCheck 5.4.0.
+Version 0.6.1 (2026-12-08), checked with Typst 0.15.1 and EPUBCheck 5.4.0.
 Vendored copy: keep it unmodified, next to web-content.css.
 
     uv run web/epub.py paper.html -o paper.epub    # a page (typst compile --features html)
@@ -92,6 +92,9 @@ math { font-family: var(--font-math); }
    switched to the text color (class added by epub.py). */
 svg.in-colors, .typst img { background: #fff; }
 svg.in-colors { box-shadow: 0 0 0 0.3em #fff; }
+/* A page of a book does not scroll sideways: every frame shrinks with it. */
+.typst .no-shrink { overflow: visible; }
+.typst .no-shrink > svg { max-width: 100%; }
 /* A box is outlined: its tint alone may not show on the reader's page. */
 .typst .box { border-color: var(--box-stroke, var(--color-border)); }
 .article-header .title { font-size: 1.8em; margin: 0 0 0.6em; }

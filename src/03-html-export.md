@@ -138,6 +138,7 @@ inside an SVG frame either (frames are laid out as paged content).
 | `figure` whose kind is in `frame-kinds` (`"algorithm"`) | an SVG with its caption (or text: see [Algorithms](#algorithms)) |
 | other figures | `<figure>` and `<figcaption>`; a drawing that contains no image is framed |
 | numbered block equation | the equation and its number |
+| inline equation | `<span class="im">` around it: the stylesheet keeps it on the line of the comma that follows or the bracket that opens before it |
 | `math.overline`, `math.underline` | an accent (MathML export drops them) |
 | equation using `math.cancel` | an SVG (MathML cannot draw it) |
 | delimiters around short content | fixed size (browsers oversize them otherwise) |
@@ -385,6 +386,13 @@ entry file (which is all `set text(font: ...)` is used for in a web entry).
 `frame(body, width: ...)` forces any content into a frame. Content that flows (a
 paragraph, a grid with `1fr` columns) needs a width: the layer measures the content and
 caps it at `frame-width`.
+
+On a screen narrower than a frame, the frame shrinks with the page. That suits a
+drawing, not text: at half its size, a drawn equation is hard to read on a phone.
+`frame(body, shrink: false)` makes a frame that keeps its size on a narrow screen
+(600px or less) and scrolls sideways there, as a displayed equation does. The layer
+uses it for the equations it draws and for the figures of `frame-kinds`; a template that
+draws its own displays passes it too.
 
 Frames are black on transparent, so the dark theme inverts them; the photographs they
 contain (PNG, JPEG) are inverted back and keep their colors.

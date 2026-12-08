@@ -87,7 +87,7 @@ def test_bundle_manifest(paper: Path):
     out = run(paper).folder
     built = manifest.load_paper(out / "paper.toml", bundle=True)
     b = built.build
-    assert (b.repo, b.tool, b.typst, b.layer) == (REPO_NAME, build.__version__, typst.version(), "0.6.0")
+    assert (b.repo, b.tool, b.typst, b.layer) == (REPO_NAME, build.__version__, typst.version(), "0.6.1")
     assert b.stamp == manifest.locked(paper / "uv.lock", "numpy").version
     assert b.pages == ("index", "report", "figures")
     assert len(b.sha) == 40

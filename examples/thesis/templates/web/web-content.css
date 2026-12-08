@@ -36,6 +36,14 @@
 :where(.typst) math { font-family: var(--font-math); }
 :where(.typst) math[display="block"] { display: block math; margin: 1em 0; overflow-x: auto; overflow-y: hidden; }
 
+/* An inline equation, <span class="im"><math/></span>, stays on the line of
+   what touches it: the comma that follows, the bracket that opens before it.
+   A browser may break a line on either side of an inline box such as <math>;
+   in a span that does not wrap, between two invisible letters (U+2063), the
+   equation breaks as a word does. */
+:where(.typst) .im { white-space: nowrap; }
+:where(.typst) .im::before, :where(.typst) .im::after { content: "\2063"; }
+
 /* Numbered block equation: <div class="eq"><math/><div class="eq-num"/></div>.
    Both share one grid cell: the equation is centered on the full width and the
    number sits on the right, as in print. No track sizing is involved, which
@@ -59,6 +67,15 @@
 /* A frame set as a block (a grid, a drawing) is spaced like a paragraph. */
 :where(.typst) svg[style*="display: block"] { margin-block: 1em; }
 :where(.typst) figure > svg[style*="display: block"] { margin-block: 0; }
+/* A frame of text, <div class="no-shrink"><svg/></div> (a drawn equation, an
+   algorithm): on a narrow screen it keeps its size, where a drawing shrinks
+   with the page, and it scrolls sideways. */
+:where(.typst) .no-shrink > svg { margin-inline: auto; }
+:where(.typst) figure > .no-shrink > svg[style*="display: block"] { margin-block: 0; }
+@media (max-width: 600px) {
+  :where(.typst) .no-shrink { overflow-x: auto; overflow-y: hidden; }
+  :where(.typst) .no-shrink > svg { max-width: none; }
+}
 /* Photographs keep their colors inside a frame that a dark page inverts. */
 :where(.typst) svg image:is([*|href^="data:image/png"], [*|href^="data:image/jpeg"], [*|href^="data:image/gif"], [*|href^="data:image/webp"]) {
   filter: var(--frame-filter);
