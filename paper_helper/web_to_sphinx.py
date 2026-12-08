@@ -12,7 +12,10 @@ navigation of the site, its "On this page" panel and its theme:
 - every heading of the paper becomes a heading of the page, with the id Typst
   gave it (`{#sec-model}`, MyST extension `attrs_block`), so the links of the
   paper to its sections keep working; `loc-N` ids, which move when the
-  document changes, are left to Sphinx;
+  document changes, are left to Sphinx. Sphinx rewrites the id of a section
+  that is not made of lower-case letters, digits and single hyphens
+  (`sec-Related_work` becomes `sec-related-work`): such an id is also kept
+  as it is, on an anchor right above the heading;
 - the content between two headings is a raw HTML block, unchanged, inside a
   `<div class="typst">` (`typst article-header` for the title block);
 - the first block carries the styles: the MathML stylesheet of Typst and the
@@ -55,6 +58,7 @@ import re
 import sys
 import tempfile
 from dataclasses import dataclass, field
+from html import escape as html_escape
 from pathlib import Path
 
 from bs4 import BeautifulSoup, Tag
@@ -71,6 +75,7 @@ ROOT_PAGE = "index"  # the page of a bundle that is the root of the report
 PAGE_PATH = re.compile(r"([A-Za-z0-9][A-Za-z0-9._-]*)\.html")  # a page of a bundle: one folder, no space
 PAGES_EXPR = "query(<web-page>).map(m => m.value.path)"  # the pages of an entry, in order (`page` marks them)
 CONTENTS = {"fr": "Sommaire"}  # caption of the table of pages, by language of the document
+SECTION_ID = re.compile(r"[a-z](?:-?[a-z0-9])*")  # an id that docutils gives to a section as it is (nodes.make_id)
 
 
 class ConversionError(Exception):
@@ -86,7 +91,8 @@ class ConversionError(Exception):
 class Heading:
     level: int
     text: str  # Markdown, escaped
-    id: str | None = None
+    id: str | None = None  # id of the section
+    anchor: str | None = None  # id of the paper that a section cannot take: an anchor above the heading carries it
 
 
 @dataclass
@@ -105,6 +111,7 @@ class Page:
     css: str = ""  # <style> elements, put at the top of the first raw block
     banner: str = ""  # Markdown, a line under the title (paper-helper build: where the page comes from)
     title_id: str | None = None  # id of the title, when the title is a heading of the paper
+    title_anchor: str | None = None  # and the id it had there, when the section cannot take it
     toctree: list[str] = field(default_factory=list)  # the pages under this one (the root of a bundle)
     contents: str = "Contents"  # caption of that table
 
@@ -112,7 +119,7 @@ class Page:
         out = [NOTICE]
         if self.short_title:
             out.append(f"```{{title}} {self.short_title}\n```\n")
-        out.append(heading_md(Heading(1, self.title, self.title_id)))
+        out.append(heading_md(Heading(1, self.title, self.title_id, self.title_anchor)))
         if self.banner:
             out.append(f"```{{container}} paper-helper-banner\n{self.banner}\n```\n")
         css = self.css
@@ -139,16 +146,35 @@ def heading_text(h: Tag) -> str:
     return escaped(h.get_text())
 
 
-def heading_of(h: Tag) -> Heading:
+def ids_of(soup: Tag) -> set[str]:
+    """The ids of a document: those that a section must leave to their elements."""
+    return {tag["id"] for tag in soup.find_all(id=True)}
+
+
+def heading_of(h: Tag, taken: set[str]) -> Heading:
     """The heading of an element `<hN>`. The layer derives the ids of unlabelled
     headings from their text; `loc-N` (a heading without Latin text) shifts when
-    the document changes and is left to Sphinx."""
-    hid = h.get("id")
-    return Heading(int(h.name[1]), heading_text(h), hid if hid and not hid.startswith("loc-") else None)
+    the document changes and is left to Sphinx.
+
+    docutils rewrites the id of a section in its own alphabet (`sec-Related_work`
+    becomes `sec-related-work`), and the links of the paper would miss it. Such
+    an id stays, as it is, on an anchor above the heading; the section takes the
+    rewritten one, unless the document already has it (`taken`, the ids in use)."""
+    level, text, hid = int(h.name[1]), heading_text(h), h.get("id")
+    if not hid or hid.startswith("loc-"):
+        return Heading(level, text)
+    if SECTION_ID.fullmatch(hid):
+        return Heading(level, text, hid)
+    rewritten = re.sub(r"^[-0-9]+|-+$", "", re.sub(r"[^a-z0-9]+", "-", hid.lower()))
+    if not rewritten or rewritten in taken:
+        return Heading(level, text, None, hid)
+    taken.add(rewritten)
+    return Heading(level, text, rewritten, hid)
 
 
 def heading_md(h: Heading) -> str:
-    return f"{f'{{#{h.id}}}' + chr(10) if h.id else ''}{'#' * h.level} {h.text}\n"
+    anchor = f'```{{raw}} html\n<span id="{html_escape(h.anchor)}"></span>\n```\n\n' if h.anchor else ""
+    return f"{anchor}{f'{{#{h.id}}}' + chr(10) if h.id else ''}{'#' * h.level} {h.text}\n"
 
 
 def fence_for(html: str) -> str:
@@ -167,7 +193,7 @@ def raw_block(html: str, classes: str = "typst") -> str:
 # --------------------------------------------------------------------------
 
 
-def split_body(container: Tag, endnotes: list[Tag]) -> list[Heading | Raw]:
+def split_body(container: Tag, endnotes: list[Tag], taken: set[str]) -> list[Heading | Raw]:
     """Split the content at the headings, children of the container or first
     child of one; the endnotes close the last section."""
     blocks: list[Heading | Raw] = []
@@ -189,7 +215,7 @@ def split_body(container: Tag, endnotes: list[Tag]) -> list[Heading | Raw]:
         if "".join(chunk).strip():
             blocks.append(Raw("".join(chunk)))
         chunk = []
-        blocks.append(heading_of(h))
+        blocks.append(heading_of(h, taken))
         if h is not child:
             h.decompose()
             chunk.append(str(child))
@@ -204,7 +230,7 @@ def head_styles(soup: BeautifulSoup) -> str:
     return "".join(str(s) for s in soup.head.find_all("style")) if soup.head else ""
 
 
-def header_blocks(header: Tag) -> tuple[str | None, list[Heading | Raw]]:
+def header_blocks(header: Tag, taken: set[str]) -> tuple[str | None, list[Heading | Raw]]:
     """The title of an article header (None without one) and its blocks: the authors, then
     an Abstract section with the abstract, the keywords and the other metadata; the
     stylesheet styles them under .article-header."""
@@ -223,7 +249,7 @@ def header_blocks(header: Tag) -> tuple[str | None, list[Heading | Raw]]:
     before, after = [], []
     for child in list(header.children):
         (after if child is abstract or after else before).append(child)
-    blocks: list[Heading | Raw] = [Raw("".join(str(c) for c in before), in_header), heading_of(abstract_head)]
+    blocks: list[Heading | Raw] = [Raw("".join(str(c) for c in before), in_header), heading_of(abstract_head, taken)]
     abstract_head.decompose()
     abstract.name = "div"
     blocks.append(Raw("".join(str(c) for c in after), in_header))
@@ -236,12 +262,13 @@ def article_page(soup: BeautifulSoup, title: str | None = None, css: str = "") -
     main = soup.find("main")
     if header is None or main is None:
         raise ConversionError("no article header or main element: not an article of the web layer?")
-    found, blocks = header_blocks(header)
+    taken = ids_of(soup)
+    found, blocks = header_blocks(header, taken)
     if found is None:
         raise ConversionError("the article header has no title (<h1>)")
     page = Page(title=found, short_title=title, css=head_styles(soup) + css, blocks=blocks)
     # Footnotes: Typst puts them after <main>.
-    page.blocks += split_body(main, soup.find_all("section", attrs={"role": "doc-endnotes"}))
+    page.blocks += split_body(main, soup.find_all("section", attrs={"role": "doc-endnotes"}), taken)
     return page
 
 
@@ -255,18 +282,19 @@ def bundle_page(soup: BeautifulSoup, name: str, css: str = "") -> Page:
     for toc in main.find_all("nav", class_="toc"):
         toc.decompose()  # the site has its own tables of contents
     page = Page(title="", css=head_styles(soup) + css)
+    taken = ids_of(soup)
     header = main.find("header", class_="article-header")
     if header is not None:
         if header.parent is not main:
             raise ConversionError(f"{name}.html: the article header is nested in <{header.parent.name}>")
         header.extract()
-        found, page.blocks = header_blocks(header)
+        found, page.blocks = header_blocks(header, taken)
         page.title = found or ""
-    blocks = split_body(main, soup.find_all("section", attrs={"role": "doc-endnotes"}))
+    blocks = split_body(main, soup.find_all("section", attrs={"role": "doc-endnotes"}), taken)
     if not page.title:
         first = blocks[0] if blocks else None
         if header is None and isinstance(first, Heading) and first.level == 1:
-            page.title, page.title_id = first.text, first.id
+            page.title, page.title_id, page.title_anchor = first.text, first.id, first.anchor
             blocks = blocks[1:]
         elif soup.title is not None and soup.title.get_text().strip():
             page.title = escaped(soup.title.get_text())

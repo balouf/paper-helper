@@ -24,6 +24,13 @@ html[data-theme="dark"] .typst {
   --frame-filter: invert(1) hue-rotate(180deg);
 }
 
+/* The theme centers the captions of its figures, with selectors that beat
+   those of the layer (`figure figcaption` against `figcaption`): inside a
+   paper, a caption is set as the layer wants it. A stylesheet of the paper
+   that says otherwise with the same selectors is read later, and wins. */
+:where(.typst) figure figcaption { text-align: left; }
+:where(.typst) figure figcaption p { display: block; }
+
 /* Where a page comes from (paper-helper build), under its title. */
 .paper-helper-banner {
   font-size: 0.875em;

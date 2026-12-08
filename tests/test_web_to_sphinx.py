@@ -66,6 +66,21 @@ def test_structure():
     assert "````{raw} html" in page  # the fence is longer than the backticks of the content
 
 
+def test_ids_that_sphinx_rewrites():
+    """docutils names a section in its own alphabet: an id it would change stays on an anchor."""
+    html = ARTICLE_HTML.replace('id="sec-one"', 'id="sec-One_more"').replace('id="sec-two"', 'id="sec-one.more"')
+    lines = convert(html).splitlines()
+    k = lines.index("## 1 One")
+    assert lines[k - 5:k] == ["```{raw} html", '<span id="sec-One_more"></span>', "```", "", "{#sec-one-more}"]
+    k = lines.index("## 2 Two\\_and\\*more")
+    assert lines[k - 4:k] == ["```{raw} html", '<span id="sec-one.more"></span>', "```", ""]  # sec-one-more is taken
+    # An element of the paper already has the id that the section would take: it keeps it.
+    lines = convert(ARTICLE_HTML.replace('id="sec-one"', 'id="Sec-One"').replace("<p>End.</p>", '<p id="sec-one">End.</p>')).splitlines()
+    k = lines.index("## 1 One")
+    assert lines[k - 4:k] == ["```{raw} html", '<span id="Sec-One"></span>', "```", ""]
+    assert "{#sec-two}" in lines and "{#abstract}" in lines  # the others are untouched
+
+
 def test_header_without_abstract():
     page = convert(ARTICLE_HTML.replace('<section class="abstract"><h2 id="abstract">Abstract</h2><p>Short.</p></section>', ""))
     assert "## Abstract" not in page and '<ul class="authors">' in page
@@ -142,6 +157,14 @@ def test_bundle_pages(tmp_path: Path):
     assert pages["notes"].splitlines()[3] == "# Notes & proofs"  # no heading opens the page: the title of `page`
     for page in pages.values():  # every page is read alone: each carries the styles, once
         assert page.count("<style>math { x: 1 }</style>") == 1 and page.count(".typst p { y: 2 }") == 1
+
+
+def test_bundle_title_with_an_id_that_sphinx_rewrites(tmp_path: Path):
+    folder = bundle(tmp_path)
+    (folder / "model.html").write_text(PAGES["model.html"].replace('id="sec-model"', 'id="sec-The_model"'), encoding="utf-8")
+    model = convert_bundle(folder, ORDER)["model"].splitlines()
+    # The anchor comes before the title, where a link to it shows the title.
+    assert model[3:9] == ["```{raw} html", '<span id="sec-The_model"></span>', "```", "", "{#sec-the-model}", "# 1 Model"]
 
 
 @pytest.mark.parametrize("order, change, message", [

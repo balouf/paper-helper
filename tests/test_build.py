@@ -287,6 +287,9 @@ HREF = re.compile(r'<a [^>]*?href="([^"#:?]*)(?:#([^"]*))?"')
 @pytest.mark.skipif(shutil.which("pandoc") is None, reason="nbsphinx needs pandoc")
 def test_site_of_pages(pages: Path):
     edit(pages / "paper.toml", "[typst]", '[hub]\ncanonical = "https://example.github.io/pkg/papers/article/"\n\n[typst]')
+    # A label that Sphinx cannot keep as the id of a section, on the title of a page that another one links.
+    edit(pages / "intro.typ", "<sec:intro>", "<sec:Intro_duction>")
+    edit(pages / "result.typ", "= Result <sec:result>", "= Result <sec:result>\n\nAs said in @sec:Intro_duction.")
     commit(pages)
     site = build.site(run(pages).folder, pages / "_build" / "site")
     mounted = site / "papers" / "article"
@@ -306,6 +309,9 @@ def test_site_of_pages(pages: Path):
     assert checked > 20
     intro = html[report / "intro.html"]
     assert 'href="result.html#eq-gauss"' in intro and 'href="result.html#sec-result"' in intro  # as Typst wrote them
+    # The id that Sphinx rewrites is still there, above the title of its page, and the link to it is unchanged.
+    assert '<span id="sec-Intro_duction"></span>' in intro and intro.index('id="sec-Intro_duction"') < intro.index("<h1>")
+    assert 'href="intro.html#sec-Intro_duction"' in html[report / "result.html"]
     assert '<a href="../report.pdf">PDF</a>' in html[report / "index.html"] and (mounted / "report.pdf").is_file()
     # The notebook links the theorem through the root of the report; the heading of a page, likewise.
     assert 'href="report/result.html#thm-gauss"' in html[mounted / "figures.html"]
