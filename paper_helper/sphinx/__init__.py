@@ -13,9 +13,19 @@ What it does:
   creates for the sections of every page; the statements, equations and
   figures of a paper are elements of its raw HTML blocks, so their ids get the
   same labels here, on every page. A page of a multi-page report
-  (`papers/<slug>/report/<page>`) also gives its ids to the root of the report
-  (`report/index.md#<id>`), so that a link does not depend on the page a
-  statement sits on. SVG glyph ids and Typst locations (`loc-N`) are skipped;
+  (`papers/<slug>/report/<page>`) also gives its ids, and those of its
+  headings, to the root of the report (`report/index.md#<id>`), so that a link
+  does not depend on the page a statement sits on. SVG glyph ids and Typst
+  locations (`loc-N`) are skipped;
+- navigation titles: the web edition of a paper is a page whose heading is the
+  title of the paper, like its home page and often its notebook, so that
+  breadcrumbs and previous/next links would repeat that title. In them, the
+  root of the report (`report`, or `report/index`) is named by `[web].title`
+  of its paper.toml, else by the label that the toctree of the home page gives
+  it, else "Web edition"; a notebook whose title is the title of the paper is
+  named by that label, else "Companion notebook". The headings do not change.
+  The title of a browser tab names the paper on every page of it: "Web
+  edition — <paper> — <site>", "2 Model — <paper> — <site>";
 - MyST: `attrs_block` is enabled, for the ids of the headings
   (`{#sec-model}`);
 - styles: `paper-helper.css` maps the variables of the content stylesheet of
@@ -36,11 +46,13 @@ one that calls `standalone_conf(globals(), folder)`.
 
 from __future__ import annotations
 
+import html
 import re
 import shutil
 from pathlib import Path
 
 from docutils import nodes
+from sphinx import addnodes
 from sphinx.util import logging
 
 from paper_helper import __version__, manifest
@@ -51,6 +63,8 @@ STATIC = Path(__file__).resolve().parent / "static"
 TYPST_ID = re.compile(r'<[a-z][a-z0-9]*\s[^>]*?\bid="([^"]+)"')
 NOT_AN_ANCHOR = re.compile(r"g[0-9A-Fa-f]+|loc-\d+")  # SVG glyphs, Typst locations
 PLACEHOLDER = "% paper-helper: placeholder for a missing paper\n"
+WEB_EDITION = "Web edition"  # navigation title of the root of a report, by default
+NOTEBOOK = "Companion notebook"  # of a notebook that has the title of its paper
 
 
 # --------------------------------------------------------------------------
@@ -154,6 +168,94 @@ def on_doctree_read(app, doctree) -> None:
                 label = f"/{name}{ext}#{anchor}".lower()
                 std.labels[label] = (env.docname, anchor, anchor)
                 std.anonlabels[label] = (env.docname, anchor)
+    if root:
+        # The headings of the page: nbsphinx labels them under the page, here under the root of the report.
+        for section in doctree.findall(nodes.section):
+            title = section[0].astext() if len(section) and isinstance(section[0], nodes.title) else ""
+            for anchor in section["ids"]:
+                label = f"/{root}{ext}#{anchor}".lower()
+                std.labels.setdefault(label, (env.docname, anchor, title or anchor))
+                std.anonlabels.setdefault(label, (env.docname, anchor))
+
+
+# --------------------------------------------------------------------------
+# Navigation titles
+# --------------------------------------------------------------------------
+
+
+def same_title(a: str, b: str) -> bool:
+    """Whether two titles read the same: case, spaces and punctuation aside."""
+    def letters(s: str) -> str:
+        return re.sub(r"[\W_]+", " ", s).strip().casefold()
+    return letters(a) == letters(b)
+
+
+def toctree_labels(env, docname: str) -> dict[str, str]:
+    """The titles that the toctrees of a page give to the documents they list (`Title <doc>`)."""
+    labels: dict[str, str] = {}
+    toc = env.tocs.get(docname)
+    for node in toc.findall(addnodes.toctree) if toc is not None else ():
+        for title, ref in node["entries"]:
+            if title:
+                labels.setdefault(ref, title)
+    return labels
+
+
+def navigation_titles(env, folder: str, papers: dict[str, manifest.Paper]) -> dict[str, str]:
+    """The pages that navigation names otherwise than by their heading, with that name."""
+    titles: dict[str, str] = {}
+    for slug, paper in papers.items():
+        base = f"{folder}/{slug}"
+        labels = toctree_labels(env, f"{base}/index")
+        root = next((doc for doc in (f"{base}/report/index", f"{base}/report") if doc in env.titles), None)
+        if root is not None:
+            titles[root] = (paper.web.title if paper.web else None) or labels.get(root) or WEB_EDITION
+        for nb in paper.notebooks:
+            doc = f"{base}/{nb.name}"
+            if doc in env.titles and same_title(env.titles[doc].astext(), paper.title):
+                titles[doc] = labels.get(doc) or NOTEBOOK
+    return titles
+
+
+def paper_of(pagename: str, folder: str, papers: dict[str, manifest.Paper]) -> manifest.Paper | None:
+    """The mounted paper a page belongs to, its home page left out."""
+    parts = pagename.split("/")
+    prefix = folder.split("/")
+    if len(parts) < len(prefix) + 2 or parts[: len(prefix)] != prefix or parts[len(prefix) + 1:] == ["index"]:
+        return None
+    return papers.get(parts[len(prefix)])
+
+
+def on_html_page_context(app, pagename, templatename, context, doctree) -> None:
+    papers = getattr(app, "paper_helper_mounted", {})
+    if not papers:
+        return
+    folder = app.config.paper_helper_papers
+    titles = navigation_titles(app.env, folder, papers)
+    # Breadcrumbs, previous and next: the theme reads them in `parents`, `prev`, `next` (and `rellinks`).
+    by_link = {app.builder.get_relative_uri(pagename, doc): html.escape(title)
+               for doc, title in titles.items() if doc != pagename}
+    for key in ("prev", "next"):
+        item = context.get(key)
+        if item and item.get("link") in by_link:
+            context[key] = {**item, "title": by_link[item["link"]]}
+    if context.get("parents"):
+        context["parents"] = [{**p, "title": by_link[p["link"]]} if p.get("link") in by_link else p
+                              for p in context["parents"]]
+    if context.get("rellinks"):
+        context["rellinks"] = [(doc, html.escape(titles[doc]), *rest) if doc in titles and doc != pagename
+                               else (doc, title, *rest) for doc, title, *rest in context["rellinks"]]
+    # The page itself. Themes print `title` as the last breadcrumb, and the <title> of the page is its
+    # text followed by the title of the site: the name of the paper goes in a hidden element, which the
+    # breadcrumb does not show and the <title> keeps.
+    paper = paper_of(pagename, folder, papers)
+    if paper is None or not context.get("title"):
+        return
+    title = html.escape(titles[pagename]) if pagename in titles else context["title"]
+    site = re.sub(r"<[^>]+>", "", str(context.get("docstitle") or ""))
+    if not same_title(site, paper.title):
+        title += f"<span hidden> — {html.escape(paper.title)}</span>"
+    context["title"] = title
 
 
 def on_build_finished(app, exception) -> None:
@@ -179,6 +281,7 @@ def setup(app):
     app.connect("config-inited", on_config_inited)
     app.connect("builder-inited", on_builder_inited)
     app.connect("doctree-read", on_doctree_read)
+    app.connect("html-page-context", on_html_page_context)
     app.connect("build-finished", on_build_finished)
     app.add_css_file("paper-helper.css")
     return {"version": __version__, "parallel_read_safe": True, "parallel_write_safe": True}

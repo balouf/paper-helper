@@ -150,6 +150,68 @@ def test_a_site_without_papers(tmp_path: Path):
     assert 'id="thm-a"' in (out / "index.html").read_text(encoding="utf-8")
 
 
+def crumbs(page: str) -> list[str]:
+    """The breadcrumbs a reader sees (pydata-sphinx-theme), the home icon left out."""
+    items = re.findall(r'<li class="breadcrumb-item[^"]*"[^>]*>(.*?)</li>', page, re.S)
+    return [re.sub(r"<[^>]+>", "", re.sub(r"<span hidden>.*?</span>", "", item)).strip() for item in items][1:]
+
+
+def neighbours(page: str) -> list[str]:
+    return re.findall(r'<p class="prev-next-title">(.*?)</p>', page)
+
+
+def tab(page: str) -> str:
+    return re.search(r"<title>(.*?)</title>", page, re.S)[1].replace("&#8212;", "—")
+
+
+@needs_pandoc
+def test_navigation_titles(site: Path, tmp_path: Path):
+    """Home page, web edition and notebook of a paper may share one title: navigation tells them apart."""
+    with (site / "conf.py").open("a", encoding="utf-8") as f:
+        f.write('html_theme = "pydata_sphinx_theme"\nhtml_title = "pkg documentation"\n')
+    demo, multi = site / "papers" / "demo", site / "papers" / "multi"
+    # demo: the three pages have the title of the paper; the home page labels its notebook.
+    write(demo / "index.md", "# The demo paper\n\n```{toctree}\nreport\nNumerical results <nb>\n```\n")
+    write(demo / "nb.ipynb", notebook("Text.").replace("# A notebook", "# The Demo Paper"))
+    # multi: paper.toml names the web edition; one notebook is named after the paper, the other is not.
+    toml = (multi / "paper.toml").read_text(encoding="utf-8")
+    write(multi / "paper.toml", toml.replace("[build]", '[typst]\nversion = "0.15.1"\n[web]\nentry = "web.typ"\n'
+                                             'format = "bundle"\ntitle = "Full text"\n[[notebooks]]\npath = "nb2.ipynb"\n'
+                                             'execute = "stored"\n[[notebooks]]\npath = "nb3.ipynb"\nexecute = "stored"\n[build]'))
+    write(demo / "paper.toml", (demo / "paper.toml").read_text(encoding="utf-8").replace(
+        "[build]", '[[notebooks]]\npath = "nb.ipynb"\nexecute = "stored"\n[build]'))
+    write(multi / "index.md", "# The multi paper\n\n```{toctree}\nreport/index\nnb2\nnb3\n```\n")
+    write(multi / "nb2.ipynb", notebook("Text.").replace("# A notebook", "# The multi paper"))
+    write(multi / "nb3.ipynb", notebook("By [the model](report/index.md#sec-m), a heading of another page."))
+    write(multi / "report" / "model.md", "{#sec-m}\n# 1 Model\n\n" + raw('<div class="env" id="lem-x">Lemma.</div>'))
+    out, warnings = build(site, tmp_path)
+    assert [w for w in warnings.splitlines() if w.strip() and "'gone'" not in w] == []
+
+    def page(path: str) -> str:
+        return (out / "papers" / path).read_text(encoding="utf-8")
+
+    # One page: "Web edition" by default, the notebook by its label in the toctree of the home page.
+    assert crumbs(page("demo/report.html")) == ["The demo paper", "Web edition"]
+    assert crumbs(page("demo/nb.html")) == ["The demo paper", "Numerical results"]
+    assert neighbours(page("demo/index.html")) == ["Docs", "Web edition"]
+    assert neighbours(page("demo/report.html")) == ["The demo paper", "Numerical results"]
+    assert neighbours(page("demo/nb.html")) == ["Web edition", "The multi paper"]
+    assert "<h1>The demo paper" in page("demo/report.html") and "<h1>The Demo Paper" in page("demo/nb.html")
+    # Several pages: [web].title; the root of the report is a parent of its pages.
+    assert crumbs(page("multi/report/index.html")) == ["The multi paper", "Full text"]
+    assert crumbs(page("multi/report/model.html")) == ["The multi paper", "Full text", "1 Model"]
+    assert neighbours(page("multi/report/model.html")) == ["Full text", "Companion notebook"]
+    assert crumbs(page("multi/nb2.html")) == ["The multi paper", "Companion notebook"]  # no label: the default
+    assert crumbs(page("multi/nb3.html")) == ["The multi paper", "A notebook"]  # its own title: left alone
+    # The tab names the paper on each of its pages, once.
+    assert tab(page("demo/index.html")) == "The demo paper — pkg documentation"
+    assert tab(page("demo/report.html")) == "Web edition — The demo paper — pkg documentation"
+    assert tab(page("multi/report/model.html")) == "1 Model — The multi paper — pkg documentation"
+    assert tab(page("multi/nb3.html")) == "A notebook — The multi paper — pkg documentation"
+    # A heading of a page of the report, linked through its root.
+    assert 'href="report/model.html#sec-m"' in page("multi/nb3.html")
+
+
 def test_report_root():
     assert report_root("papers/p/report/model", "papers") == "papers/p/report/index"
     assert report_root("papers/p/report/index", "papers") is None
@@ -185,5 +247,5 @@ def test_standalone_site_declares_the_canonical_page(tmp_path: Path):
     # The header shows the short title, the <title> of the page the full one; the stylesheet of the
     # mini-site keeps a long title out of the navigation.
     assert '<p class="title logo__title">demo</p>' in page
-    assert re.search(r"<title>Report[^<]*The demo paper</title>", page)
+    assert tab(page) == "Web edition — The demo paper"  # the title of the site is the title of the paper
     assert "paper-helper-site.css" in page and (out / "_static" / "paper-helper-site.css").is_file()
