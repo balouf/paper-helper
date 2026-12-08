@@ -1,0 +1,18 @@
+# Manifest of a paper written in LaTeX (see examples/paper.toml for every key).
+# No [typst] and no [web]: paper-helper compiles nothing here. The PDF is the
+# file the authors built; a build copies it after checking its sha256.
+schema = 1
+
+[paper]
+slug = "latex"
+title = "A Short Paper Written in LaTeX"
+authors = [{ name = "Ada Lovelace" }]
+year = 2026
+
+[[pdf]]
+file = "paper.pdf"
+sha256 = "e92a77f5b01ae3b8fce9bbf83b70aa6cfa57532b2c4468832b39a72a0b1873b6"
+
+[[notebooks]]
+path = "notebooks/sums.ipynb"
+execute = "stored"

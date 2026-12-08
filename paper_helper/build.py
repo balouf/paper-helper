@@ -10,7 +10,8 @@ site mounts as papers/<slug>/:
 - the PDFs of `[[pdf]]`: compiled with the Typst version of `[typst]` (any
   other fails), the fonts of `font-paths` and no system font, the date of the
   commit as creation date, so that a commit always gives the same bytes; or
-  copied from a stored file, checked by its sha256;
+  copied from a stored file, checked by its sha256 (a paper written in LaTeX
+  has only such PDFs, no `[typst]` and no `[web]`: its build needs no Typst);
 - `report.md`, the web edition as a MyST page (paper-helper web-to-sphinx),
   after `paper-helper check` unless `[web].check = false`; with
   `[web].format = "bundle"`, the folder `report/` instead, one page per
@@ -252,7 +253,8 @@ def generated_home(paper: manifest.Paper, documents: list[tuple[str, str]]) -> s
     items += [f"- {{doc}}`{label} <{doc}>`" for doc, label in documents]
     items += [f"- {ID_NAMES[k]}: [{v}]({ID_LINKS[k].format(v)})" for k, v in paper.ids.items()]
     lines.append("\n".join(items) + "\n")
-    lines.append(toctree([f"{label} <{doc}>" for doc, label in documents]))
+    if documents:  # a paper may be its PDF alone
+        lines.append(toctree([f"{label} <{doc}>" for doc, label in documents]))
     return "\n".join(lines)
 
 
@@ -268,7 +270,7 @@ def build_home(paper: manifest.Paper, root: Path, dest: Path, documents: list[tu
                 target.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(f, target)
         text = index.read_text(encoding="utf-8")
-        if "{toctree}" not in text:
+        if "{toctree}" not in text and documents:
             text = text.rstrip("\n") + "\n\n" + toctree([f"{label} <{doc}>" for doc, label in documents])
         origin = "site/index.md"
     else:

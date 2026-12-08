@@ -336,6 +336,71 @@ def test_site_of_pages(pages: Path):
     assert f"<title>Web edition &#8212; {title}</title>" in html[report / "index.html"]  # the site is the paper
 
 
+# -- a paper without Typst ------------------------------------------------------------
+
+LATEX = REPO / "examples" / "latex"
+
+
+@pytest.fixture
+def latex(tmp_path: Path, monkeypatch) -> Path:
+    """examples/latex in a repository of its own, on a machine that has no Typst."""
+    root = tmp_path / "paper"
+    shutil.copytree(LATEX, root, ignore=shutil.ignore_patterns(".venv", "_build"))
+    git(root, "init", "-q")
+    commit(root)
+
+    def no_typst():
+        raise AssertionError("a paper without [typst] looked for Typst")
+
+    monkeypatch.setattr(typst, "executable", no_typst)
+    return root
+
+
+def test_paper_without_typst(latex: Path, capsys):
+    """A paper written in LaTeX: a stored PDF and a notebook, nothing to compile."""
+    first = run(latex)
+    out = first.folder
+    assert sorted(p.name for p in out.iterdir()) == ["index.md", "paper.pdf", "paper.toml", "sums.ipynb"]
+    assert (out / "paper.pdf").read_bytes() == (latex / "paper.pdf").read_bytes()
+    said = capsys.readouterr().out
+    assert "paper.pdf: stored paper.pdf, sha256 checked" in said and "typst" not in said
+    built = manifest.load_paper(out / "paper.toml", bundle=True)
+    assert built.typst is None and built.web is None
+    assert (built.build.typst, built.build.layer, built.build.lipics) == (None, None, None)
+    assert built.build.pages == ("index", "sums")
+    home = (out / "index.md").read_text(encoding="utf-8")
+    assert '- <a href="paper.pdf">PDF</a>' in home and "- {doc}`Sums <sums>`" in home
+    assert run(latex).sha256 == first.sha256  # same commit, same bytes
+    with zipfile.ZipFile(first.bundle) as z:
+        assert z.namelist() == ["latex/index.md", "latex/paper.pdf", "latex/paper.toml", "latex/sums.ipynb"]
+    # A PDF compiled again without its sum in paper.toml is refused: the build names the new sum.
+    (latex / "paper.pdf").write_bytes(b"%PDF-1.5 compiled again")
+    with pytest.raises(build.BuildError, match=r"paper\.pdf has sha256 [0-9a-f]{64}, paper\.toml says e92a77f5"):
+        run(latex)
+
+
+def test_paper_that_is_a_pdf_alone(latex: Path):
+    text = (latex / "paper.toml").read_text(encoding="utf-8")
+    (latex / "paper.toml").write_text(text[: text.index("[[notebooks]]")], encoding="utf-8")
+    commit(latex)
+    out = run(latex).folder
+    assert sorted(p.name for p in out.iterdir()) == ["index.md", "paper.pdf", "paper.toml"]
+    home = (out / "index.md").read_text(encoding="utf-8")
+    assert '- <a href="paper.pdf">PDF</a>' in home and "{toctree}" not in home  # no page to list
+    assert manifest.load_paper(out / "paper.toml", bundle=True).build.pages == ("index",)
+
+
+@pytest.mark.skipif(shutil.which("pandoc") is None, reason="nbsphinx needs pandoc")
+def test_site_of_a_paper_without_typst(latex: Path):
+    site = build.site(run(latex).folder, latex / "_build" / "site")
+    mounted = site / "papers" / "latex"
+    assert sorted(p.name for p in mounted.iterdir()) == ["index.html", "paper.pdf", "sums.html", "sums.ipynb"]
+    home = (mounted / "index.html").read_text(encoding="utf-8")
+    assert 'href="paper.pdf"' in home and 'href="sums.html"' in home
+    assert "Outputs stored by the authors." in (mounted / "sums.html").read_text(encoding="utf-8")
+    assert (mounted / "paper.pdf").read_bytes() == (latex / "paper.pdf").read_bytes()
+
+
 # -- hub fetch ----------------------------------------------------------------------
 
 

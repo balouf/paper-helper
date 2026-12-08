@@ -257,6 +257,28 @@ tells whether a copy is current; `paper-helper sync --lipics .` refreshes it, wi
 bringing back an icon or a style the paper removed. A copy that lists local patches in
 its header is left alone (`--force` replaces it): so is a copy older than the kit.
 
+### A paper written in LaTeX
+
+A paper that is not written in Typst gets the same repository, without the web edition.
+Its `paper.toml` has no `[typst]` and no `[web]` table, and gives the PDF that its
+authors built as a stored file:
+
+```toml
+[[pdf]]
+file = "paper.pdf"
+sha256 = "e92a77f5b01ae3b8fce9bbf83b70aa6cfa57532b2c4468832b39a72a0b1873b6"
+```
+
+paper-helper does not run LaTeX. A build copies the PDF after checking its sum
+(`sha256sum paper.pdf`), so that the file of a release is, byte for byte, the one the
+authors compiled, and deposited on an archive if they did. After a new compilation the
+build fails, and prints the sum to write. The notebooks, the home page, the bundle, the
+mini-site and the release are those of any paper; neither `paper-helper build` nor the
+workflow installs or calls Typst, and a documentation site mounts the paper like the
+others. [`examples/latex`](https://github.com/balouf/paper-helper/tree/main/examples/latex)
+is such a repository. `paper-helper init` writes a Typst paper: start from a copy of
+that example instead.
+
 ### From a private repository
 
 A paper often lives in a private repository first: margin notes, reviews, other

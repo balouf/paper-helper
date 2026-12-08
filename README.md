@@ -41,7 +41,9 @@ The repository holds:
     mini-site of a built paper; `paper-helper hub fetch` downloads the bundles of the
     papers a documentation site mounts, and `paper-helper hub matrix` lists those it
     rebuilds itself ([`examples/article`](examples/article) is a complete paper
-    repository, [`examples/hub`](examples/hub) a site that mounts it);
+    repository, [`examples/hub`](examples/hub) a site that mounts it,
+    [`examples/latex`](examples/latex) a paper written in LaTeX, whose PDF is stored
+    and which needs no Typst);
   - `paper-helper manifest` checks the manifest of a paper (`paper.toml`) or of the
     papers a documentation site mounts (`papers.toml`): see
     [`examples/paper.toml`](examples/paper.toml) and
@@ -58,8 +60,8 @@ The repository holds:
   paper, styles, PDFs, breadcrumbs that tell the web edition and the notebook of a
   paper from its home page, a page for a missing paper; and the configuration of
   the mini-site of a paper;
-- `examples/` — a paper repository (the sources of the demonstration paper) and a
-  bilingual thesis, ready to copy;
+- `examples/` — a paper repository (the sources of the demonstration paper), one for
+  a paper written in LaTeX and a bilingual thesis, ready to copy;
 - `src/` — the guide, which also covers LaTeX conversion, bilingual PDF output and
   GitHub Pages deployment.
 

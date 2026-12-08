@@ -83,6 +83,7 @@ paper_helper/           # the package behind the `paper-helper` command
 examples/
   article/              # a paper repository: PDF, one web page, a notebook (the demonstration)
   hub/                  # a documentation site that mounts that paper
+  latex/                # a paper repository without Typst: a stored PDF, a notebook
   thesis/               # a bilingual thesis: PDF and a site, with its build script
   torture/              # a deliberately hostile PDF template, the layer's test bench
 ```

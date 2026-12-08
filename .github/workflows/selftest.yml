@@ -1,5 +1,5 @@
-# The workflow of paper repositories (paper.yml), run on examples/article at
-# the commit under test: build, then mini-site; no Pages, no release. A release
+# The workflow of paper repositories (paper.yml), run on the examples at the
+# commit under test: build, then mini-site; no Pages, no release. A release
 # tag of paper-helper is only made from a commit where this passes.
 name: Self-test
 
@@ -22,4 +22,16 @@ jobs:
     uses: ./.github/workflows/paper.yml
     with:
       path: examples/article
+      publish: false
+
+  latex:
+    # A paper written in LaTeX: a stored PDF and a notebook. Its paper.toml has
+    # no [typst], so nothing installs Typst, and the runner has none.
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/paper.yml
+    with:
+      path: examples/latex
       publish: false

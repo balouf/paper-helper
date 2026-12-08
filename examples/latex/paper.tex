@@ -1,0 +1,39 @@
+% A short paper written in LaTeX: paper-helper does not compile it. The PDF
+% that the authors built (paper.pdf) is stored next to it, and paper.toml holds
+% its sha256.
+%   pdflatex paper.tex && pdflatex paper.tex
+\documentclass[11pt,a4paper]{article}
+\usepackage{amsmath,amsthm}
+
+\newtheorem{theorem}{Theorem}
+
+\title{A Short Paper Written in \LaTeX}
+\author{Ada Lovelace}
+\date{2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+  A paper does not have to be written in Typst to get a repository, a release
+  and a place in a documentation site: this one is written in \LaTeX, and its
+  PDF is stored.
+\end{abstract}
+
+\section{Result}
+
+\begin{theorem}\label{thm:gauss}
+  For every $n \geq 1$,
+  \begin{equation}\label{eq:gauss}
+    \sum_{k=1}^{n} k = \frac{n (n + 1)}{2}.
+  \end{equation}
+\end{theorem}
+
+\begin{proof}
+  Write the sum twice, once in each order, and add term by term: each of the
+  $n$ columns adds up to $n + 1$.
+\end{proof}
+
+The companion notebook checks~\eqref{eq:gauss} for the first values of $n$.
+
+\end{document}
