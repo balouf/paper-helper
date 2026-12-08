@@ -14,6 +14,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import zipfile
 from pathlib import Path
 
@@ -346,6 +347,87 @@ def test_hub_fetch(paper: Path, tmp_path: Path, capsys):
     assert hub.fetch(hub_list(tmp_path), dest, missing_only=True, url=template) == []
     assert hub.fetch(hub_list(tmp_path), dest, url=template) == ["article"]
     assert not (dest / "article" / "stale.md").exists()  # the folder is replaced
+
+
+def test_hub_matrix(tmp_path: Path, monkeypatch, capsys):
+    """The papers a site rebuilds, each with the commit of its tag, whatever the kind of tag."""
+    commits = {}
+    for name, annotated in (("light", False), ("annotated", True)):
+        repo = tmp_path / "remotes" / "example" / f"paper-{name}"
+        repo.mkdir(parents=True)
+        (repo / "paper.toml").write_text("x", encoding="utf-8")
+        git(repo, "init", "-q")
+        commit(repo)
+        git(repo, "tag", *(["-a", "-m", "version 1"] if annotated else []), "v1")
+        commits[name] = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True, text=True).stdout.strip()
+    papers = tmp_path / "papers.toml"
+    papers.write_text('schema = 1\n'
+                      '[[papers]]\nslug = "light"\nrepo = "example/paper-light"\ntag = "v1"\n'
+                      '[[papers]]\nslug = "frozen"\nrepo = "example/paper-gone"\ntag = "v3"\nmode = "bundle"\n'
+                      '[[papers]]\nslug = "annotated"\nrepo = "example/paper-annotated"\ntag = "v1"\nmode = "build"\n',
+                      encoding="utf-8")
+    remote = (tmp_path / "remotes").as_uri() + "/{repo}"
+    output = tmp_path / "github-output"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    assert hub.main(["matrix", "--papers", str(papers), "--remote", remote, "--github-output"]) == 0
+    expected = [{"slug": "light", "repo": "example/paper-light", "tag": "v1", "sha": commits["light"]},
+                {"slug": "annotated", "repo": "example/paper-annotated", "tag": "v1", "sha": commits["annotated"]}]
+    assert json.loads(capsys.readouterr().out) == expected  # the paper in mode "bundle" is fetched, not rebuilt
+    assert output.read_text(encoding="utf-8") == "papers=" + json.dumps(expected, separators=(",", ":")) + "\n"
+
+    papers.write_text(papers.read_text(encoding="utf-8").replace('tag = "v1"\nmode = "build"', 'tag = "v2"'), encoding="utf-8")
+    assert hub.main(["matrix", "--papers", str(papers), "--remote", remote]) == 1
+    assert "has no tag 'v2'" in capsys.readouterr().err
+    with pytest.raises(hub.HubError, match="cannot list the tags"):
+        hub.resolve("example/paper-nowhere", "v1", remote)
+
+
+def test_notebooks_from_a_bundle(paper: Path, tmp_path: Path, capsys):
+    """A site that rebuilds a paper takes its notebooks from the release: nothing is executed."""
+    released = run(paper)
+    bundle = tmp_path / "article-bundle.zip"
+    shutil.copyfile(released.bundle, bundle)
+    notebook = (released.folder / "figures.ipynb").read_bytes()
+
+    def rebuild(source: str) -> build.Built:
+        return build.build(paper, paper / "_build", paper / "_build" / "cache", REPO_NAME, source)
+
+    # The rebuild would have to execute the notebook (no jupyter here): it takes the released one.
+    edit(paper / "paper.toml", 'execute = "stored"', 'execute = "ci"')
+    capsys.readouterr()
+    again = rebuild(str(bundle))
+    said = capsys.readouterr().out
+    assert "figures.ipynb: from the bundle" in said and "was built from the commit" not in said
+    assert (again.folder / "figures.ipynb").read_bytes() == notebook
+    assert (rebuild(bundle.as_uri()).folder / "figures.ipynb").read_bytes() == notebook  # an address, as on GitHub
+
+    # A bundle of another commit is taken, with a warning; a bundle without the notebook, or of another paper, is not.
+    commit(paper)
+    rebuild(str(bundle))
+    assert "was built from the commit" in capsys.readouterr().out
+    edit(paper / "paper.toml", 'path = "notebooks/figures.ipynb"', 'path = "notebooks/more.ipynb"')
+    shutil.copyfile(paper / "notebooks" / "figures.ipynb", paper / "notebooks" / "more.ipynb")
+    with pytest.raises(build.BuildError, match="does not hold more.ipynb"):
+        rebuild(str(bundle))
+    edit(paper / "paper.toml", 'slug = "article"', 'slug = "other"')
+    with pytest.raises(build.BuildError, match="is not a bundle of the paper 'other'"):
+        rebuild(str(bundle))
+    with pytest.raises(build.BuildError, match="cannot read the bundle"):
+        rebuild(str(tmp_path / "missing.zip"))
+
+
+@pytest.mark.skipif(shutil.which("pandoc") is None, reason="nbsphinx needs pandoc")
+def test_example_hub(paper: Path, tmp_path: Path):
+    """examples/hub, the site that selftest-hub.yml builds: here with a paper built on the spot."""
+    docs = shutil.copytree(REPO / "examples" / "hub" / "docs", tmp_path / "docs",
+                           ignore=lambda folder, names: [n for n in names if Path(folder).name == "papers" and n != "index.md"])
+    assert [p.slug for p in manifest.load_hub(docs / "papers.toml").papers] == ["article"]
+    shutil.copytree(run(paper).folder, docs / "papers" / "article")
+    done = subprocess.run([sys.executable, "-m", "sphinx", "-b", "html", "-q", "-W", "--keep-going",
+                           str(docs), str(tmp_path / "site")], capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    report = (tmp_path / "site" / "papers" / "article" / "report.html").read_text(encoding="utf-8")
+    assert "Web edition" in report and (tmp_path / "site" / "papers" / "article" / "report.pdf").is_file()
 
 
 def test_hub_refuses_a_wrong_bundle(paper: Path, tmp_path: Path):

@@ -27,7 +27,7 @@ COMMANDS = {
     "manifest": ("paper_helper.manifest", "main", "check a paper.toml or a papers.toml and summarize it"),
     "build": ("paper_helper.build", "main", "build a paper: PDFs, web edition, notebooks, home page, bundle"),
     "site": ("paper_helper.build", "site_main", "the mini-site of a built paper (needs the site extra)"),
-    "hub": ("paper_helper.hub", "main", "fetch the bundles of the papers of a documentation site"),
+    "hub": ("paper_helper.hub", "main", "the papers of a documentation site: fetch their bundles, list those to rebuild"),
     "init": ("paper_helper.init", "main", "create the repository of a paper, ready to build"),
     "epub": (None, None, "package a web edition as an EPUB book (the layer's epub.py)"),
 }

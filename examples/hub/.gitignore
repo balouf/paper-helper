@@ -1,0 +1,5 @@
+# The mounted papers: written by `paper-helper hub fetch` or by the build jobs.
+docs/papers/*/
+
+# Sphinx output
+_build/

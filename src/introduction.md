@@ -75,11 +75,14 @@ paper_helper/           # the package behind the `paper-helper` command
   export.py, publish.py #   paper-helper export, publish: the public sources of a paper
   init.py, skeleton/    #   paper-helper init: a new paper repository
   build.py              #   paper-helper build, site: a paper, from paper.toml to its mini-site
+  hub.py                #   paper-helper hub: the papers a documentation site mounts
   sphinx/               #   a Sphinx extension for the sites that mount papers
 .github/workflows/
   paper.yml             # the workflow a paper repository calls
+  build-paper.yml       # one paper, built: for paper.yml, and for a site that mounts papers
 examples/
   article/              # a paper repository: PDF, one web page, a notebook (the demonstration)
+  hub/                  # a documentation site that mounts that paper
   thesis/               # a bilingual thesis: PDF and a site, with its build script
   torture/              # a deliberately hostile PDF template, the layer's test bench
 ```

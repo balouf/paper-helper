@@ -7,6 +7,13 @@
 #   paper-<slug>   the built folder, `<slug>/…` at its root;
 #   assets-<slug>  what a release publishes: the PDFs, `<slug>-bundle.zip`,
 #                  SHA256SUMS.
+#
+# A documentation site rebuilds the papers of its papers.toml with one job, a
+# matrix over `paper-helper hub matrix` (see selftest-hub.yml): for each paper,
+# `repo`, `ref` (the commit of its tag), `slug`, `notebooks-from-release` (the
+# tag) and `cache: true`. The notebooks then come from the release of the
+# paper, executed once in its own environment, and a paper whose commit,
+# paper-helper and inputs have not changed is not built again.
 name: Build a paper
 
 on:
@@ -28,6 +35,18 @@ on:
         description: Ref of paper-helper to build with (default, the commit of this workflow)
         type: string
         default: ''
+      slug:
+        description: Slug the paper must declare (default, any); a site that mounts it under a name checks it here
+        type: string
+        default: ''
+      notebooks-from-release:
+        description: Tag of a release of the paper, whose bundle gives the notebooks (default, the build makes them)
+        type: string
+        default: ''
+      cache:
+        description: Keep the built paper in the cache of the calling repository, under its commit, the commit of paper-helper and these inputs
+        type: boolean
+        default: false
     outputs:
       slug:
         description: Slug of the paper (the artifacts are paper-<slug> and assets-<slug>)
@@ -38,6 +57,9 @@ on:
       toolbox:
         description: Commit of paper-helper the paper was built with
         value: ${{ jobs.build.outputs.toolbox }}
+      cached:
+        description: Whether the built paper came from the cache ('true' or 'false')
+        value: ${{ jobs.build.outputs.cached }}
 
 jobs:
   build:
@@ -48,8 +70,10 @@ jobs:
       slug: ${{ steps.manifest.outputs.slug }}
       notebooks: ${{ steps.manifest.outputs.notebooks }}
       toolbox: ${{ steps.toolbox.outputs.commit }}
+      cached: ${{ steps.bundle.outputs.cache-hit == 'true' }}
     env:
       PAPER: paper/${{ inputs.path }}
+      REPO: ${{ inputs.repo || github.repository }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -68,24 +92,50 @@ jobs:
       - name: Install paper-helper
         id: toolbox
         env:
-          REPO: ${{ job.workflow_repository }}
+          TOOL: ${{ job.workflow_repository }}
           REF: ${{ inputs.toolbox || job.workflow_sha }}
         run: |
           # When the caller pins an annotated tag, job.workflow_sha is the sha of the tag
           # object, not of a commit: peel it (a commit or a branch name is left as it is).
-          commit=$(git ls-remote --tags "https://github.com/$REPO" | awk -v s="$REF" '
+          commit=$(git ls-remote --tags "https://github.com/$TOOL" | awk -v s="$REF" '
             $1 == s { tag = $2 } { sha[$2] = $1 }
             END { print (tag != "" && (tag "^{}") in sha) ? sha[tag "^{}"] : s }')
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
-          uv tool install "paper-helper @ git+https://github.com/$REPO@$commit"
+          uv tool install "paper-helper @ git+https://github.com/$TOOL@$commit"
           paper-helper --version
 
       - name: Read paper.toml
         id: manifest
-        run: paper-helper manifest --github-output "$PAPER/paper.toml"
+        env:
+          EXPECTED: ${{ inputs.slug }}
+          TOOLBOX: ${{ steps.toolbox.outputs.commit }}
+          FOLDER: ${{ inputs.path }}
+          RELEASE: ${{ inputs.notebooks-from-release }}
+        run: |
+          paper-helper manifest --github-output "$PAPER/paper.toml" > "$RUNNER_TEMP/manifest"
+          cat "$RUNNER_TEMP/manifest"
+          slug=$(sed -n 's/^slug=//p' "$RUNNER_TEMP/manifest")
+          if [ -n "$EXPECTED" ] && [ "$slug" != "$EXPECTED" ]; then
+            echo "::error::$REPO declares the slug '$slug', the caller mounts it as '$EXPECTED'"
+            exit 1
+          fi
+          # What a built paper depends on: its commit, the commit of paper-helper, the inputs.
+          commit=$(git -C paper rev-parse HEAD)
+          inputs=$(printf '%s\n%s\n' "$FOLDER" "$RELEASE" | sha256sum | cut -c1-12)
+          echo "key=paper-helper-bundle-1-$slug-$commit-$TOOLBOX-$inputs" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the built paper
+        id: bundle
+        if: inputs.cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            ${{ runner.temp }}/out
+            ${{ runner.temp }}/assets
+          key: ${{ steps.manifest.outputs.key }}
 
       - name: Install Typst
-        if: steps.manifest.outputs.typst != ''
+        if: steps.manifest.outputs.typst != '' && steps.bundle.outputs.cache-hit != 'true'
         uses: typst-community/setup-typst@v5
         with:
           typst-version: ${{ steps.manifest.outputs.typst }}
@@ -93,7 +143,9 @@ jobs:
       - name: Restore the executed notebooks
         # paper-helper keys each executed notebook on its code, uv.lock and its
         # inputs: the cache only carries them from one run to the next.
-        if: steps.manifest.outputs.ci-notebooks == 'true'
+        if: >-
+          steps.manifest.outputs.ci-notebooks == 'true' && inputs.notebooks-from-release == ''
+          && steps.bundle.outputs.cache-hit != 'true'
         uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/notebooks
@@ -101,13 +153,27 @@ jobs:
           restore-keys: paper-helper-notebooks-1-${{ steps.manifest.outputs.slug }}-
 
       - name: Build
+        if: steps.bundle.outputs.cache-hit != 'true'
+        env:
+          SLUG: ${{ steps.manifest.outputs.slug }}
+          RELEASE: ${{ inputs.notebooks-from-release }}
         run: |
+          from=()
+          if [ -n "$RELEASE" ]; then
+            from=(--notebooks-from "https://github.com/$REPO/releases/download/$RELEASE/$SLUG-bundle.zip")
+          fi
           paper-helper build "$PAPER" --out "$RUNNER_TEMP/out" --cache "$RUNNER_TEMP/notebooks" \
-            --repo "${{ inputs.repo || github.repository }}" --assets "$RUNNER_TEMP/assets"
+            --repo "$REPO" --assets "$RUNNER_TEMP/assets" "${from[@]}"
           # The artifact of the folder holds `<slug>/` only.
-          rm "$RUNNER_TEMP/out/${{ steps.manifest.outputs.slug }}-bundle.zip"
+          rm "$RUNNER_TEMP/out/$SLUG-bundle.zip"
+
+      - name: Summary
+        env:
+          SLUG: ${{ steps.manifest.outputs.slug }}
+          ORIGIN: ${{ steps.bundle.outputs.cache-hit == 'true' && 'from the cache' || 'built' }}
+        run: |
           {
-            echo "### ${{ steps.manifest.outputs.slug }}"
+            echo "### $SLUG ($ORIGIN)"
             echo
             echo '```'
             cat "$RUNNER_TEMP/assets/SHA256SUMS"

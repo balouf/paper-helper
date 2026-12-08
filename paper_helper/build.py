@@ -1,6 +1,6 @@
 """Build a paper: PDFs, web edition, notebooks, home page and bundle; then its mini-site.
 
-    paper-helper build [ROOT] [--out DIR] [--cache DIR] [--repo OWNER/NAME]
+    paper-helper build [ROOT] [--out DIR] [--cache DIR] [--repo OWNER/NAME] [--notebooks-from BUNDLE]
     paper-helper site [FOLDER] [--out DIR]
 
 `build` reads the paper.toml at ROOT (default: the current directory) and
@@ -16,7 +16,10 @@ site mounts as papers/<slug>/:
   `[web].format = "bundle"`, the folder `report/` instead, one page per
   `page(...)` of the entry, `report/index.md` being the root of the report;
 - the notebooks of `[[notebooks]]`, stored or executed, stamped with the
-  version of the package of `[stamp]` that `uv.lock` pins;
+  version of the package of `[stamp]` that `uv.lock` pins; with
+  --notebooks-from, they are taken as they are from a bundle of the paper (a
+  site that rebuilds a paper at a tag takes them from the release of that tag,
+  where they were executed once, in the environment of the paper);
 - `index.md`, the home page: `site/index.md` (with the other files of `site/`),
   or one made from paper.toml; a hidden toctree is added if it has none;
 - `paper.toml`, with a `[build]` table: commit, versions of the tools (Typst,
@@ -36,6 +39,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import json
 import os
 import posixpath
@@ -45,11 +49,12 @@ import subprocess
 import sys
 import tempfile
 import time
+import tomllib
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from paper_helper import __version__, check, manifest, notebooks, typst, web_to_sphinx
+from paper_helper import __version__, check, hub, manifest, notebooks, typst, web_to_sphinx
 
 GITHUB = re.compile(r"github\.com[:/]([A-Za-z0-9-]+/[A-Za-z0-9._-]+?)(?:\.git)?/?$")
 LAYER_VERSION = re.compile(r"// Version (\d+\.\d+\.\d+)")
@@ -272,6 +277,33 @@ def build_home(paper: manifest.Paper, root: Path, dest: Path, documents: list[tu
     print(f"  index.md: {origin}")
 
 
+def bundled_notebooks(source: str, paper: manifest.Paper, facts: Facts) -> dict[str, bytes]:
+    """The notebooks of the paper as a bundle of it holds them (a `<slug>-bundle.zip`: a path, or its address).
+
+    A documentation site that rebuilds a paper takes them from the release of the paper: executed and
+    stamped once, by the build of that release, in the environment of the paper.
+    """
+    try:
+        data = hub.download(source) if re.match(r"[a-z][a-z0-9+.-]+://", source) else Path(source).read_bytes()
+        archive = zipfile.ZipFile(io.BytesIO(data))
+        built = manifest.parse_paper(tomllib.loads(archive.read(f"{paper.slug}/paper.toml").decode("utf-8")),
+                                     f"{source}: {paper.slug}/paper.toml", bundle=True)
+    except hub.HubError as e:
+        raise BuildError(str(e)) from e
+    except OSError as e:
+        raise BuildError(f"cannot read the bundle {source}: {e.strerror}") from e
+    except (zipfile.BadZipFile, KeyError, UnicodeDecodeError, tomllib.TOMLDecodeError, manifest.ManifestError) as e:
+        raise BuildError(f"{source} is not a bundle of the paper {paper.slug!r}: {e}") from e
+    if built.build.sha != facts.sha:
+        print(f"  warning: the bundle {source} was built from the commit {built.build.sha[:7]}, not {facts.sha[:7]}: "
+              "its notebooks may not be those of these sources")
+    held = set(archive.namelist())
+    missing = [nb.name for nb in paper.notebooks if f"{paper.slug}/{nb.name}.ipynb" not in held]
+    if missing:
+        raise BuildError(f"the bundle {source} does not hold {', '.join(f'{name}.ipynb' for name in missing)}")
+    return {nb.name: archive.read(f"{paper.slug}/{nb.name}.ipynb") for nb in paper.notebooks}
+
+
 def toml_value(value) -> str:
     if isinstance(value, (list, tuple)):
         return "[" + ", ".join(toml_value(v) for v in value) + "]"
@@ -312,7 +344,7 @@ def write_zip(folder: Path, target: Path, timestamp: int) -> str:
 # --------------------------------------------------------------------------
 
 
-def build(root: Path, out: Path, cache: Path, repo: str | None = None) -> Built:
+def build(root: Path, out: Path, cache: Path, repo: str | None = None, notebooks_from: str | None = None) -> Built:
     root = root.resolve()
     try:
         paper = manifest.load_paper(root / "paper.toml")
@@ -356,12 +388,17 @@ def build(root: Path, out: Path, cache: Path, repo: str | None = None) -> Built:
             web_pages = build_web(paper, root, dest, options, Path(work), banner)
         documents.append((web_pages[0], paper.web.title or "Web edition"))
 
+    taken = bundled_notebooks(notebooks_from, paper, facts) if notebooks_from and paper.notebooks else {}
     for nb in paper.notebooks:
-        try:
-            origin = notebooks.build_notebook(nb, root, dest, cache, pinned, paper.stamp)
-        except notebooks.NotebookError as e:
-            raise BuildError(str(e)) from e
-        print(f"  {nb.name}.ipynb: {nb.execute}" + (f" ({origin})" if nb.execute == "ci" else ""))
+        if nb.name in taken:
+            (dest / f"{nb.name}.ipynb").write_bytes(taken[nb.name])
+            print(f"  {nb.name}.ipynb: from the bundle {notebooks_from}")
+        else:
+            try:
+                origin = notebooks.build_notebook(nb, root, dest, cache, pinned, paper.stamp)
+            except notebooks.NotebookError as e:
+                raise BuildError(str(e)) from e
+            print(f"  {nb.name}.ipynb: {nb.execute}" + (f" ({origin})" if nb.execute == "ci" else ""))
         documents.append((nb.name, nb.name.replace("_", " ").capitalize()))
 
     build_home(paper, root, dest, documents)
@@ -448,6 +485,9 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
     p.add_argument("--out", type=Path, help="output folder (default: ROOT/_build)")
     p.add_argument("--cache", type=Path, help="cache of the executed notebooks (default: OUT/cache)")
     p.add_argument("--repo", help="OWNER/NAME of the repository (default: from the origin remote)")
+    p.add_argument("--notebooks-from", metavar="BUNDLE",
+                   help="take the notebooks from this bundle of the paper (a <slug>-bundle.zip, or its address) "
+                        "instead of building them")
     p.add_argument("--assets", type=Path,
                    help="also write the files of a release to this new folder: the PDFs, the bundle, SHA256SUMS")
     args = p.parse_args(argv)
@@ -455,7 +495,7 @@ def main(argv: list[str] | None = None, prog: str | None = None) -> int:
     try:
         if args.assets is not None and args.assets.exists() and (not args.assets.is_dir() or any(args.assets.iterdir())):
             raise BuildError(f"--assets {args.assets}: the folder must be new or empty")
-        built = build(args.root, out, args.cache or out / "cache", args.repo)
+        built = build(args.root, out, args.cache or out / "cache", args.repo, args.notebooks_from)
         if args.assets is not None:
             names = write_assets(built, args.assets)
             print(f"  release files in {args.assets}: {', '.join(names)}")

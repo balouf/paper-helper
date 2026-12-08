@@ -39,8 +39,9 @@ The repository holds:
     of `uv.lock`, with a cache) stamped with the version they run, a home page, and a
     bundle whose bytes depend only on the commit; `paper-helper site` makes the
     mini-site of a built paper; `paper-helper hub fetch` downloads the bundles of the
-    papers a documentation site mounts ([`examples/article`](examples/article) is a
-    complete paper repository);
+    papers a documentation site mounts, and `paper-helper hub matrix` lists those it
+    rebuilds itself ([`examples/article`](examples/article) is a complete paper
+    repository, [`examples/hub`](examples/hub) a site that mounts it);
   - `paper-helper manifest` checks the manifest of a paper (`paper.toml`) or of the
     papers a documentation site mounts (`papers.toml`): see
     [`examples/paper.toml`](examples/paper.toml) and
@@ -50,7 +51,8 @@ The repository holds:
   pinned to a tag: each push builds the paper and its mini-site, the default branch
   publishes the mini-site to GitHub Pages, a tag `v*` makes a release with the PDFs,
   the bundle and their sums (`build-paper.yml` builds one paper, also for a
-  documentation site that mounts several);
+  documentation site that mounts several: a matrix over its papers, each built paper
+  kept in the cache, as `selftest-hub.yml` does);
 - `paper_helper/sphinx/` — a Sphinx extension for the sites that mount papers
   (install with the `site` extra): links from notebooks to the statements of a
   paper, styles, PDFs, breadcrumbs that tell the web edition and the notebook of a

@@ -1,0 +1,103 @@
+# A documentation site that mounts papers (examples/hub), built as such a site
+# builds: the papers of its papers.toml that it rebuilds itself go through
+# build-paper.yml, one job each, then Sphinx runs on what they made.
+#
+# This is the workflow to copy into the repository of a site, with
+# `uses: balouf/paper-helper/.github/workflows/build-paper.yml@vX.Y.Z` in the
+# `papers` job and paper-helper installed at the same tag. A second run finds
+# every built paper in the cache: each job of `papers` says "from the cache" in
+# the summary of the run.
+name: Self-test (hub)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+env:
+  DOCS: examples/hub/docs
+
+jobs:
+  matrix:
+    # The papers to rebuild, each with the commit of its tag.
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      papers: ${{ steps.matrix.outputs.papers }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.3.3
+        with:
+          version: '0.13.7'
+          enable-cache: false
+
+      - name: List the papers to rebuild
+        id: matrix
+        run: uv run --no-dev paper-helper hub matrix --papers "$DOCS/papers.toml" --github-output
+
+  papers:
+    needs: matrix
+    if: needs.matrix.outputs.papers != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        paper: ${{ fromJson(needs.matrix.outputs.papers) }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build-paper.yml
+    with:
+      repo: ${{ matrix.paper.repo }}
+      ref: ${{ matrix.paper.sha }}
+      slug: ${{ matrix.paper.slug }}
+      notebooks-from-release: ${{ matrix.paper.tag }}
+      cache: true
+
+  site:
+    # Also when a paper failed to build: its release bundle takes its place.
+    needs: papers
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Mount the rebuilt papers
+        # Only the artifacts of the built folders are named paper-<slug>.
+        uses: actions/download-artifact@v8
+        with:
+          pattern: paper-*
+          path: ${{ env.DOCS }}/papers
+          merge-multiple: true
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.3.3
+        with:
+          version: '0.13.7'
+          enable-cache: false
+
+      - name: Install pandoc
+        # nbsphinx converts the Markdown cells of notebooks with pandoc.
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends pandoc
+
+      - name: Fetch the other papers
+        # The papers in mode "bundle", and those whose rebuild failed.
+        run: uv run paper-helper hub fetch --papers "$DOCS/papers.toml" --missing
+
+      - name: Build the site
+        run: |
+          uv run python -m sphinx -b html -W --keep-going "$DOCS" "$RUNNER_TEMP/site"
+          for page in index.html papers/index.html papers/article/index.html papers/article/report.html \
+                      papers/article/figures.html papers/article/report.pdf; do
+            test -s "$RUNNER_TEMP/site/$page" || { echo "::error::$page is missing"; exit 1; }
+          done

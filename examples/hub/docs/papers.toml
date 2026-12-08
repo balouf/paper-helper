@@ -1,0 +1,9 @@
+# The papers this site mounts (examples/papers.toml documents every key). A new
+# version of a paper is one line to change here: its tag.
+schema = 1
+
+[[papers]]
+slug = "article"
+repo = "balouf/paper-helper-demo"
+tag = "v1"
+mode = "build"

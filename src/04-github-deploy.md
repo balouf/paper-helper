@@ -276,6 +276,92 @@ inside, which you host wherever you like: next to the PDF on your own page, or a
 static file of a documentation site. If the sources are private, build the page on
 your side and publish only that file.
 
+## A documentation site that mounts papers
+
+The papers that rely on a package can be read in its documentation. Each paper keeps
+its repository, its releases and its mini-site; the documentation mounts one version of
+each under `papers/<slug>/`, and the mini-site of a paper declares that copy as the
+canonical one (`[hub].canonical` in its `paper.toml`).
+[`examples/hub`](https://github.com/balouf/paper-helper/tree/main/examples/hub) is such a
+site, reduced to what mounting takes:
+
+- `docs/papers.toml` lists the papers: repository, tag and mode
+  ([`examples/papers.toml`](https://github.com/balouf/paper-helper/blob/main/examples/papers.toml)
+  documents every key). A new version of a paper is one line to change: its tag;
+- `docs/conf.py` loads the extension `paper_helper.sphinx`, after `myst_parser` and
+  `nbsphinx`. The environment that builds the documentation installs
+  `paper-helper[site]`, pinned to a tag;
+- a page links the home page of each paper (`papers/<slug>/index`), and
+  `docs/papers/*/` is in `.gitignore`: a build writes these folders.
+
+`paper-helper hub fetch` downloads the bundle of each release into `docs/papers/`. It
+is all a local build needs, and it needs no Typst.
+
+A paper in mode `bundle` is always mounted that way: its pages are those that its own
+release built. A paper in mode `build` is rebuilt by the site, from the sources of its
+tag and with the paper-helper of the site, so that a fix of the converter reaches every
+paper without a release of each. Typst is the version the paper pins, hence the PDF is,
+byte for byte, the one of the release; the notebooks are not executed again, they come
+from the release, where they ran once in the environment of the paper.
+
+On GitHub, the rebuild is a matrix over the papers, one call of `build-paper.yml` each:
+
+```yaml
+jobs:
+  matrix:
+    runs-on: ubuntu-latest
+    outputs:
+      papers: ${{ steps.matrix.outputs.papers }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.3.3
+      - id: matrix
+        run: uv run paper-helper hub matrix --papers docs/papers.toml --github-output
+
+  papers:
+    needs: matrix
+    if: needs.matrix.outputs.papers != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        paper: ${{ fromJson(needs.matrix.outputs.papers) }}
+    uses: balouf/paper-helper/.github/workflows/build-paper.yml@vX.Y.Z
+    with:
+      repo: ${{ matrix.paper.repo }}
+      ref: ${{ matrix.paper.sha }}
+      slug: ${{ matrix.paper.slug }}
+      notebooks-from-release: ${{ matrix.paper.tag }}
+      cache: true
+
+  docs:
+    needs: papers
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: paper-*
+          path: docs/papers
+          merge-multiple: true
+      - uses: astral-sh/setup-uv@v10.3.3
+      - run: uv run paper-helper hub fetch --papers docs/papers.toml --missing
+      - run: uv run sphinx-build -b html docs _build/html
+```
+
+- `hub matrix` lists the papers in mode `build`, each with the commit of its tag: the
+  paper is checked out at that commit, and `slug` is checked against its `paper.toml`.
+- `cache: true` keeps each built paper in the cache of the repository, under the commit
+  of the paper, the commit of paper-helper and the inputs. A run that changes none of
+  them takes the paper from the cache (the summary of the run says "from the cache");
+  a new tag in `papers.toml`, or a new version of paper-helper, rebuilds it.
+- `hub fetch --missing` fetches what no job mounted: the papers in mode `bundle`, and
+  those whose rebuild failed. With `if: ${{ !cancelled() }}`, a paper that no longer
+  builds does not stop the documentation: the bundle of its release takes its place.
+
+[`selftest-hub.yml`](https://github.com/balouf/paper-helper/blob/main/.github/workflows/selftest-hub.yml)
+is this workflow, run at each push of paper-helper on `examples/hub`.
+
 ## Reusable workflows: what GitHub Actions does
 
 The workflows that build papers (since paper-helper 0.6.0) are reusable: a paper
