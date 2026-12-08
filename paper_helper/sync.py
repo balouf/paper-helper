@@ -25,10 +25,16 @@ CHECKOUT = Path(__file__).resolve().parent.parent  # meaningful only in a checko
 
 
 def copies_in_checkout() -> list[Path]:
-    """Folders under examples/ that hold a vendored web.typ, when run from a checkout."""
-    if not (CHECKOUT / "pyproject.toml").is_file() or not (CHECKOUT / "examples").is_dir():
+    """Folders under examples/ that hold a vendored web.typ, when run from a checkout.
+
+    Not the copies in a hidden or build folder (`.publish/`, the clone and the work trees of
+    `paper-helper publish`; `.venv/`, `_build/`): they are not sources of the checkout.
+    """
+    examples = CHECKOUT / "examples"
+    if not (CHECKOUT / "pyproject.toml").is_file() or not examples.is_dir():
         return []
-    return sorted(p.parent for p in (CHECKOUT / "examples").rglob("web.typ") if p.parent.name == "web")
+    return sorted(p.parent for p in examples.rglob("web.typ") if p.parent.name == "web"
+                  and not any(part.startswith((".", "_")) for part in p.relative_to(examples).parts))
 
 
 def wanted(dest: Path, args: argparse.Namespace) -> list[str]:
