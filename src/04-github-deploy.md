@@ -366,6 +366,7 @@ is this workflow, run at each push of paper-helper on `examples/hub`.
 
 The workflows that build papers (since paper-helper 0.6.0) are reusable: a paper
 repository calls them with `uses: balouf/paper-helper/.github/workflows/paper.yml@<tag>`.
+A paper in several pages, the LIPIcs kit and a site that rebuilds its papers need 0.7.0.
 Their design rests on the behaviors below, checked on 2026-12-05 and 2026-12-06 with
 probe workflows in this repository and in
 [paper-helper-demo](https://github.com/balouf/paper-helper-demo), called from there at a
