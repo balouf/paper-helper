@@ -12,7 +12,9 @@ site mounts as papers/<slug>/:
   commit as creation date, so that a commit always gives the same bytes; or
   copied from a stored file, checked by its sha256;
 - `report.md`, the web edition as a MyST page (paper-helper web-to-sphinx),
-  after `paper-helper check` unless `[web].check = false`;
+  after `paper-helper check` unless `[web].check = false`; with
+  `[web].format = "bundle"`, the folder `report/` instead, one page per
+  `page(...)` of the entry, `report/index.md` being the root of the report;
 - the notebooks of `[[notebooks]]`, stored or executed, stamped with the
   version of the package of `[stamp]` that `uv.lock` pins;
 - `index.md`, the home page: `site/index.md` (with the other files of `site/`),
@@ -35,6 +37,7 @@ import argparse
 import hashlib
 import json
 import os
+import posixpath
 import re
 import shutil
 import subprocess
@@ -49,7 +52,7 @@ from paper_helper import __version__, check, manifest, notebooks, typst, web_to_
 
 GITHUB = re.compile(r"github\.com[:/]([A-Za-z0-9-]+/[A-Za-z0-9._-]+?)(?:\.git)?/?$")
 LAYER_VERSION = re.compile(r"// Version (\d+\.\d+\.\d+)")
-PDF_LINK = re.compile(r'href="([^":/?#]+\.pdf)"')  # a PDF next to the page (no scheme, no folder)
+PDF_LINK = re.compile(r'href="((?:\.\./)*[^":/?#]+\.pdf)"')  # a PDF of the paper: a relative link, no scheme
 STAMP_INPUT = "paper-helper-stamp"  # sys.inputs entry: a template may print the pinned version in its PDF
 
 
@@ -150,36 +153,58 @@ def build_pdfs(paper: manifest.Paper, root: Path, dest: Path, options: typst.Opt
             print("    " + done.report.replace("\n", "\n    "))
 
 
-def build_web(paper: manifest.Paper, root: Path, dest: Path, options: typst.Options, work: Path, banner: str) -> None:
+def build_web(paper: manifest.Paper, root: Path, dest: Path, options: typst.Options, work: Path,
+              banner: str) -> list[str]:
+    """Write the web edition; return its documents, the root first (`report`, or `report/index`, `report/...`)."""
     web = paper.web
-    if web.format != "html":
-        raise BuildError('a multi-page web edition (format = "bundle") is not supported by this version of paper-helper')
+    multi = web.format == "bundle"
     css = root / paper.typst.layer / web_to_sphinx.CONTENT_CSS
     if not css.is_file():
         raise BuildError(f"{css.relative_to(root).as_posix()} not found: [typst].layer names the folder of the vendored layer")
-    html = work / "web.html"
+    out = work / ("site" if multi else "web.html")
     if web.check is False:
-        done = typst.compile(root / web.entry, html, "html", options)
+        done = typst.compile(root / web.entry, out, web.format, options)
         if not done.ok:
             raise BuildError(f"compiling {web.entry} failed:\n{done.report}")
     else:
-        args = argparse.Namespace(entry=str(root / web.entry), format="html", options=options)
-        report = check.build_report(args, html)
+        args = argparse.Namespace(entry=str(root / web.entry), format=web.format, options=options)
+        report = check.build_report(args, out)
         for w in report["warnings"]:
             print(f"    warning: {w}")
         for e in report["errors"]:
             print(f"    ERROR: {e}")
         if report["errors"] or (web.check == "strict" and report["warnings"]):
             raise BuildError(f"paper-helper check failed on {web.entry}" + (" (strict)" if not report["errors"] else ""))
-    page = web_to_sphinx.convert(html.read_text(encoding="utf-8"), web.title, css.read_text(encoding="utf-8"), banner)
-    # The page sits next to the PDFs of the build: a relative link to another PDF is dangling.
+    try:
+        if multi:
+            order = web_to_sphinx.page_order(root / web.entry, options)
+            found = web_to_sphinx.convert_bundle(out, order, web.title, css.read_text(encoding="utf-8"), banner)
+            root_doc = f"report/{web_to_sphinx.ROOT_PAGE}"
+            pages = {root_doc: found[web_to_sphinx.ROOT_PAGE]}
+            pages.update((f"report/{name}", text) for name, text in found.items() if name != web_to_sphinx.ROOT_PAGE)
+        else:
+            pages = {"report": web_to_sphinx.convert(out.read_text(encoding="utf-8"), web.title,
+                                                     css.read_text(encoding="utf-8"), banner)}
+    except web_to_sphinx.ConversionError as e:
+        raise BuildError(f"{web.entry}: {e}") from e
+    # The PDFs of the build sit next to the home page: a relative link to another PDF is dangling.
     built = {pdf.name for pdf in paper.pdfs}
-    dangling = sorted({h for h in PDF_LINK.findall(page) if h not in built})
+    dangling = sorted({href for doc, text in pages.items() for href in PDF_LINK.findall(text)
+                       if posixpath.normpath(posixpath.join(posixpath.dirname(doc), href)) not in built})
     if dangling:
-        raise BuildError(f"{web.entry} links {', '.join(dangling)}, which the build does not write next to the page "
-                         f"(the PDFs of paper.toml: {', '.join(sorted(built)) or 'none'})")
-    (dest / "report.md").write_text(page, encoding="utf-8", newline="\n")
-    print(f"  report.md: web edition of {web.entry}, {len(page) // 1024} KiB")
+        there = "one folder above the pages (../NAME.pdf)" if multi else "next to the page"
+        raise BuildError(f"{web.entry} links {', '.join(dangling)}, which the build does not write: the PDFs of "
+                         f"paper.toml ({', '.join(sorted(built)) or 'none'}) are {there}")
+    for doc, text in pages.items():
+        target = dest / f"{doc}.md"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8", newline="\n")
+    size = sum(len(text) for text in pages.values()) // 1024
+    if multi:
+        print(f"  report/: web edition of {web.entry}, {len(pages)} pages, {size} KiB")
+    else:
+        print(f"  report.md: web edition of {web.entry}, {size} KiB")
+    return list(pages)
 
 
 ID_LINKS = {
@@ -298,14 +323,15 @@ def build(root: Path, out: Path, cache: Path, repo: str | None = None) -> Built:
     build_pdfs(paper, root, dest, options)
 
     documents: list[tuple[str, str]] = []
+    web_pages: list[str] = []
     if paper.web is not None:
         where = f"{facts.repo}@{facts.sha[:7]}"
         if not facts.repo.startswith("local/"):
             where = f"[{where}](https://github.com/{facts.repo}/tree/{facts.sha})"
         banner = f"Web edition built from {where} with Typst {typst_version} and paper-helper {__version__}."
         with tempfile.TemporaryDirectory(prefix="paper-helper-") as work:
-            build_web(paper, root, dest, options, Path(work), banner)
-        documents.append(("report", paper.web.title or "Web edition"))
+            web_pages = build_web(paper, root, dest, options, Path(work), banner)
+        documents.append((web_pages[0], paper.web.title or "Web edition"))
 
     for nb in paper.notebooks:
         try:
@@ -324,7 +350,8 @@ def build(root: Path, out: Path, cache: Path, repo: str | None = None) -> Built:
         "typst": typst_version,
         "layer": layer_version(root, paper),
         "stamp": pinned.pinned if pinned else None,
-        "pages": ["index"] + [doc for doc, _ in documents],
+        # Every document of the tree: the home page, the pages of the web edition, the notebooks.
+        "pages": ["index"] + web_pages + [doc for doc, _ in documents if doc not in web_pages],
     })
     bundle = out / f"{paper.slug}-bundle.zip"
     digest = write_zip(dest, bundle, facts.timestamp)

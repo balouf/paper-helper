@@ -1,6 +1,6 @@
 // web.typ — web export layer (HTML and bundle targets) for Typst documents.
 // Source: https://github.com/balouf/paper-helper (MIT)
-// Version 0.5.0 (2026-11-13), checked with Typst 0.15.1.
+// Version 0.6.0 (2026-12-08), checked with Typst 0.15.1.
 // Vendored copy: keep it unmodified and list local patches below.
 //   Local patches: none.
 // Ships with web-content.css, web.css (and web.js for multi-page sites, epub.py
@@ -23,7 +23,7 @@
   message: "web.typ needs Typst 0.15 or later",
 )
 
-#let web-version = version(0, 5, 0)
+#let web-version = version(0, 6, 0)
 
 // -----------------------------------------------------------------------------
 // Guards and small helpers
@@ -535,17 +535,64 @@
 // `article` has a parameter named `toc`.
 #let _toc = toc
 
-/// Front matter and shell of a self-contained article page. In PDF it returns
-/// `body` unchanged.
+/// Title block of a paper: title, authors, date, links, abstract, keywords and
+/// metadata, as `<header class="article-header">`. `article` puts it at the top
+/// of its page; the first page of a paper in several pages
+/// (`page("index.html")[...]`) calls it itself. Nothing in PDF.
 ///
 /// - authors: strings or dictionaries with `name` and optional `orcid`, `email`,
 ///   `affiliations`.
 /// - links: array of `(label, url)` pairs (PDF, code, DOI, ...).
 /// - meta: array of `(label, content)` pairs listed under the abstract
 ///   (supplementary material, funding, acknowledgements, ...).
-/// - toc: `true`, `false`, or the depth of the table of contents.
 /// - emails: `false` leaves the e-mail addresses out of the page (a `mailto:`
 ///   link on a public page is harvested more readily than one in a PDF).
+#let article-header(
+  title: none,
+  authors: (),
+  abstract: none,
+  keywords: (),
+  date: none,
+  links: (),
+  meta: (),
+  emails: true,
+) = context if target() != "paged" {
+  html.elem("header", attrs: (class: "article-header typst"), {
+    if title != none { html.elem("h1", attrs: (class: "title"), title) }
+    if authors.len() > 0 { html.elem("ul", attrs: (class: "authors"), authors.map(_author-item.with(emails: emails)).join()) }
+    if date != none { html.elem("p", attrs: (class: "date"), date) }
+    if links.len() > 0 {
+      html.elem("p", attrs: (class: "links"), links
+        .map(((label, url)) => html.elem("a", attrs: (href: url), label))
+        .join([ ]))
+    }
+    if abstract != none {
+      html.elem("section", attrs: (class: "abstract"), {
+        html.elem("h2", _s("abstract"))
+        abstract
+      })
+    }
+    if keywords.len() > 0 {
+      html.elem("p", attrs: (class: "keywords"), {
+        html.elem("strong", _s("keywords"))
+        [: ]
+        keywords.join(", ")
+      })
+    }
+    if meta.len() > 0 {
+      html.elem("dl", attrs: (class: "meta"), meta
+        .map(((label, value)) => html.elem("dt", label) + html.elem("dd", value))
+        .join())
+    }
+  })
+}
+
+/// Front matter and shell of a self-contained article page. In PDF it returns
+/// `body` unchanged.
+///
+/// - title, authors, abstract, keywords, date, links, meta, emails: the title
+///   block, see `article-header`.
+/// - toc: `true`, `false`, or the depth of the table of contents.
 /// - css: `auto` inlines web-content.css and web.css; a string replaces them;
 ///   `none` emits nothing.
 #let article(
@@ -564,34 +611,16 @@
   set document(title: title) if title != none
   context if target() == "paged" { body } else {
     if css != none { html.style(if css == auto { _css() } else { css }) }
-    html.elem("header", attrs: (class: "article-header typst"), {
-      if title != none { html.elem("h1", attrs: (class: "title"), title) }
-      if authors.len() > 0 { html.elem("ul", attrs: (class: "authors"), authors.map(_author-item.with(emails: emails)).join()) }
-      if date != none { html.elem("p", attrs: (class: "date"), date) }
-      if links.len() > 0 {
-        html.elem("p", attrs: (class: "links"), links
-          .map(((label, url)) => html.elem("a", attrs: (href: url), label))
-          .join([ ]))
-      }
-      if abstract != none {
-        html.elem("section", attrs: (class: "abstract"), {
-          html.elem("h2", _s("abstract"))
-          abstract
-        })
-      }
-      if keywords.len() > 0 {
-        html.elem("p", attrs: (class: "keywords"), {
-          html.elem("strong", _s("keywords"))
-          [: ]
-          keywords.join(", ")
-        })
-      }
-      if meta.len() > 0 {
-        html.elem("dl", attrs: (class: "meta"), meta
-          .map(((label, value)) => html.elem("dt", label) + html.elem("dd", value))
-          .join())
-      }
-    })
+    article-header(
+      title: title,
+      authors: authors,
+      abstract: abstract,
+      keywords: keywords,
+      date: date,
+      links: links,
+      meta: meta,
+      emails: emails,
+    )
     if toc != false { _toc(depth: if type(toc) == int { toc } else { 3 }) }
     html.elem("main", attrs: (class: "article typst"), body)
   }

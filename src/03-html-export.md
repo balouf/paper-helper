@@ -271,6 +271,49 @@ the PDFs, the EPUBs, a search index. [`web/build.py`](https://github.com/balouf/
 runs them; it only runs commands and never touches the HTML. See
 [GitHub Deployment](04-github-deploy.md).
 
+## A long paper: one page per section
+
+A report of a hundred pages makes a heavy single page. Its web edition can be a few
+pages instead, one per section, when the paper is mounted in a documentation site
+(`paper-helper build`, see [A paper repository](04-github-deploy.md#a-paper-repository)).
+The site brings the navigation, so the pages carry none:
+
+```typ
+#import "web/web.typ": article-header, page, web-rules
+#import "template.typ": content-rules
+#import "meta.typ": abstract, authors, title
+
+#show: content-rules
+#show: web-rules.with(heading-offset: 0)   // a section title is the <h1> of its page
+#let page = page.with(chrome: false)       // no top bar, no sidebar: the site has its own
+
+#page("index.html", title: title)[
+  #article-header(title: title, authors: authors, abstract: abstract, links: (("PDF", "../report.pdf"),))
+]
+#page("intro.html")[#include "sections/1-intro.typ"]
+#page("model.html")[#include "sections/2-model.typ"]
+#page("references.html")[#bibliography("refs.bib")]
+```
+
+With `format = "bundle"` in the `[web]` table of `paper.toml`, the build writes one
+page of the site per `page`, in a folder `report/`:
+
+- `index.html` is the root of the report. `article-header` prints there the title block
+  that `article` prints at the top of a single page, with the same arguments; the build
+  adds the list of the other pages, in the order of the entry.
+- The name of a page is its URL (`report/model.html`): name it after its content, not
+  after its number, and keep it. All the pages sit in one folder.
+- A page that opens with a heading of level 1 takes it as its title, with its id; give
+  any other page a `title`.
+- The links between the pages are the ones Typst wrote, unchanged. The PDFs are one
+  folder above the pages: link them as `../report.pdf`.
+- A notebook links a statement as `report/index.md#thm-main`, whichever page the
+  statement sits on (`report.md#thm-main` when the web edition is one page).
+- The bundle holds nothing but its pages: no `site-assets()`.
+
+`paper-helper check pages.typ --format bundle` checks such an entry, links between
+pages included.
+
 ## Theorems and proofs
 
 Two ways of writing statements work in both editions without any HTML-specific code.
@@ -435,8 +478,11 @@ html[data-theme="dark"] .typst {
 }
 ```
 
-Headings, links, tables and code keep the style of the host. No converter ships with the
-layer: how a host wants its headings and its table of contents is its own business.
+Headings, links, tables and code keep the style of the host. How a host wants its
+headings and its table of contents is its own business; for a Sphinx site,
+`paper-helper web-to-sphinx` makes that page (or one page per `page(...)` of the entry,
+with `--format bundle`), and the extension `paper_helper.sphinx` loads the mapping above
+for pydata-sphinx-theme.
 
 ## An EPUB edition
 

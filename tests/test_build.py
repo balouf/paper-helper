@@ -11,6 +11,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import zipfile
@@ -85,7 +86,7 @@ def test_bundle_manifest(paper: Path):
     out = run(paper).folder
     built = manifest.load_paper(out / "paper.toml", bundle=True)
     b = built.build
-    assert (b.repo, b.tool, b.typst, b.layer) == (REPO_NAME, build.__version__, typst.version(), "0.5.0")
+    assert (b.repo, b.tool, b.typst, b.layer) == (REPO_NAME, build.__version__, typst.version(), "0.6.0")
     assert b.stamp == manifest.locked(paper / "uv.lock", "numpy").version
     assert b.pages == ("index", "report", "figures")
     assert len(b.sha) == 40
@@ -129,7 +130,8 @@ def test_repository_from_the_origin(paper: Path, monkeypatch):
 
 @pytest.mark.parametrize("change, message", [
     (("paper.toml", "[typst]\nversion = \"", "[typst]\nversion = \"0.0.1\" # "), "typst 0.0.1 is required"),
-    (("paper.toml", 'entry = "web.typ"', 'entry = "web.typ"\nformat = "bundle"'), "multi-page web edition"),
+    # An entry made for one page is not a bundle: Typst refuses it, and check reports it.
+    (("paper.toml", 'entry = "web.typ"', 'entry = "web.typ"\nformat = "bundle"'), "paper-helper check failed on web.typ"),
     (("paper.toml", 'package = "numpy"', 'package = "scipy"'), "'scipy' is not locked"),
     (("web.typ", '("PDF", "report.pdf")', '("PDF", "main.pdf")'), "web.typ links main.pdf, which the build does not"),
 ])
@@ -226,6 +228,105 @@ def test_site(paper: Path):
     # Code cells are highlighted: the `site` extra brings that lexer.
     assert '<span class="kn">import</span>' in notebook
     assert (site / "papers" / "article" / "report.pdf").read_bytes().startswith(b"%PDF")
+
+
+# -- a paper in several pages ---------------------------------------------------------
+
+
+@pytest.fixture
+def pages(paper: Path, as_pages) -> Path:
+    """The same paper, with a web edition in four pages (tests/conftest.py)."""
+    as_pages(paper)
+    commit(paper)
+    return paper
+
+
+def test_pages_of_a_bundle(pages: Path, capsys):
+    first = run(pages)
+    out = first.folder
+    assert sorted(p.relative_to(out).as_posix() for p in out.rglob("*") if p.is_file()) == [
+        "figures.ipynb", "index.md", "paper.toml", "report.pdf",
+        "report/index.md", "report/intro.md", "report/references.md", "report/result.md"]
+    assert "report/: web edition of pages.typ, 4 pages" in capsys.readouterr().out
+    built = manifest.load_paper(out / "paper.toml", bundle=True)
+    assert built.build.pages == ("index", "report/index", "report/intro", "report/result", "report/references", "figures")
+    assert run(pages).sha256 == first.sha256
+    with zipfile.ZipFile(first.bundle) as z:
+        assert "article/report/result.md" in z.namelist()
+
+    home = (out / "index.md").read_text(encoding="utf-8")
+    assert "{doc}`Web edition <report/index>`" in home and "\nWeb edition <report/index>\n" in home
+    root = (out / "report" / "index.md").read_text(encoding="utf-8")
+    assert "```{container} paper-helper-banner\nWeb edition built from [example/paper-article@" in root
+    assert root.endswith("```{toctree}\n:maxdepth: 1\n:caption: Contents\n\nintro\nresult\nreferences\n```\n")
+    assert ":where(.typst)" in root  # the stylesheet of the vendored layer, in every page
+    for name in ("intro", "result", "references"):
+        page = (out / "report" / f"{name}.md").read_text(encoding="utf-8")
+        assert ":where(.typst)" in page and "paper-helper-banner" not in page and "{toctree}" not in page
+
+
+def test_pdf_link_of_a_page(pages: Path):
+    """The PDFs are one folder above the pages of the report."""
+    edit(pages / "pages.typ", '("PDF", "../report.pdf")', '("PDF", "report.pdf")')
+    commit(pages)
+    with pytest.raises(build.BuildError, match=r"pages.typ links report.pdf, which the build does not write.*\.\./NAME\.pdf"):
+        run(pages)
+
+
+def test_pages_must_be_declared(pages: Path):
+    edit(pages / "pages.typ", '#page("index.html", title: title)', '#page("home.html", title: title)')
+    commit(pages)
+    with pytest.raises(build.BuildError, match="pages.typ: no page index.html"):
+        run(pages)
+
+
+HREF = re.compile(r'<a [^>]*?href="([^"#:?]*)(?:#([^"]*))?"')
+
+
+@pytest.mark.skipif(shutil.which("pandoc") is None, reason="nbsphinx needs pandoc")
+def test_site_of_pages(pages: Path):
+    edit(pages / "paper.toml", "[typst]", '[hub]\ncanonical = "https://example.github.io/pkg/papers/article/"\n\n[typst]')
+    commit(pages)
+    site = build.site(run(pages).folder, pages / "_build" / "site")
+    mounted = site / "papers" / "article"
+    report = mounted / "report"
+    assert sorted(p.name for p in report.iterdir()) == ["index.html", "intro.html", "references.html", "result.html"]
+    html = {p: p.read_text(encoding="utf-8") for p in mounted.rglob("*.html")}
+
+    # No dangling link: every relative link of the pages of the paper reaches a file, and its anchor an id.
+    checked = 0
+    for page, text in html.items():
+        for path, anchor in HREF.findall(text):
+            target = (page.parent / path).resolve() if path else page
+            assert target.is_file(), f"{page.name}: {path}"
+            if anchor and target in html:
+                assert f'id="{anchor}"' in html[target], f"{page.name}: {path}#{anchor}"
+                checked += 1
+    assert checked > 20
+    intro = html[report / "intro.html"]
+    assert 'href="result.html#eq-gauss"' in intro and 'href="result.html#sec-result"' in intro  # as Typst wrote them
+    assert '<a href="../report.pdf">PDF</a>' in html[report / "index.html"] and (mounted / "report.pdf").is_file()
+    # The notebook links the theorem through the root of the report; the heading of a page, likewise.
+    assert 'href="report/result.html#thm-gauss"' in html[mounted / "figures.html"]
+    assert '<link rel="canonical" href="https://example.github.io/pkg/papers/article/report/result.html"' in html[report / "result.html"]
+
+    # Navigation: the root of the report is "Web edition" in breadcrumbs and previous/next links,
+    # its heading stays the title of the paper.
+    def crumbs(text: str) -> list[str]:
+        items = re.findall(r'<li class="breadcrumb-item[^"]*"[^>]*>(.*?)</li>', text, re.S)
+        return [re.sub(r"<[^>]+>", "", re.sub(r"<span hidden>.*?</span>", "", item)).strip() for item in items][1:]
+
+    def neighbours(text: str) -> list[str]:
+        return re.findall(r'<p class="prev-next-title">(.*?)</p>', text)
+
+    title = "A Short Paper With Two Editions"
+    assert crumbs(html[report / "index.html"]) == ["Web edition"] and f"<h1>{title}" in html[report / "index.html"]
+    assert crumbs(html[report / "result.html"]) == ["Web edition", "2 Result"]
+    assert neighbours(html[mounted / "index.html"]) == ["Web edition"]
+    assert neighbours(html[report / "index.html"]) == [title, "1 Introduction"]
+    assert neighbours(html[report / "intro.html"]) == ["Web edition", "2 Result"]
+    assert neighbours(html[report / "references.html"]) == ["2 Result", "Figures of the paper"]
+    assert f"<title>Web edition &#8212; {title}</title>" in html[report / "index.html"]  # the site is the paper
 
 
 # -- hub fetch ----------------------------------------------------------------------

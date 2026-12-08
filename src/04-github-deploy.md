@@ -191,7 +191,8 @@ package whose pinned version the notebooks announce.
 
 `paper-helper build` writes everything to `_build/`: the PDFs (byte-reproducible: the
 creation date is the date of the commit, system fonts are ignored), the web edition as
-a page of a Sphinx site, the notebooks with a banner that says where their outputs come
+a page of a Sphinx site (or as one page per section, see
+[A long paper](03-html-export.md#a-long-paper-one-page-per-section)), the notebooks with a banner that says where their outputs come
 from, a home page (`site/index.md` if you write one), and `<slug>-bundle.zip`, whose
 bytes depend only on the commit. `paper-helper site` turns that into the mini-site of
 the paper (it needs the `site` extra, and pandoc for notebooks).

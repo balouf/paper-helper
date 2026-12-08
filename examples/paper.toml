@@ -48,11 +48,13 @@ label = "PDF"                         # default: "PDF"
 # file = "paper.pdf"
 # sha256 = "<64 hexadecimal digits>"
 
-# The web edition: "html" makes one page, "bundle" one page per `page(...)`.
+# The web edition: "html" makes one page (report.html); "bundle" one page per
+# `page("NAME.html", chrome: false)[...]` of the entry (report/NAME.html, the
+# root of the report being report/index.html).
 [web]
 entry = "web.typ"
 format = "html"
-title = "Web edition"                 # optional
+title = "Web edition"                 # optional: its name in breadcrumbs and links (this is the default)
 check = true                          # paper-helper check: true, false or "strict"
 
 # Notebooks, mounted next to the paper under their own name. "ci": the build

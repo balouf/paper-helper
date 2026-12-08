@@ -96,7 +96,7 @@ class Pdf:
 class Web:
     entry: str
     format: str = "html"  # "html": one page; "bundle": one page per `page(...)` of the entry
-    title: str | None = None  # title of the web edition in the navigation (default: the title of the paper)
+    title: str | None = None  # name of the web edition in the navigation of a site (default: "Web edition")
     check: bool | str = True  # run `paper-helper check`: True fails on errors, "strict" on warnings too
 
 

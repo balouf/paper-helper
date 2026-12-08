@@ -28,9 +28,9 @@ The repository holds:
     string, no `uv.lock` pinned to local paths;
   - `paper-helper web-to-sphinx` turns the web edition of a paper into a MyST page
     of a Sphinx site, one heading of the page per heading of the paper, with its
-    styles;
+    styles; a long paper becomes several pages, one per `page(...)` of its entry;
   - `paper-helper build` builds a paper from its `paper.toml`: deterministic PDFs,
-    the web edition as a page, the notebooks (stored, or executed in the environment
+    the web edition as a page or as one page per section, the notebooks (stored, or executed in the environment
     of `uv.lock`, with a cache) stamped with the version they run, a home page, and a
     bundle whose bytes depend only on the commit; `paper-helper site` makes the
     mini-site of a built paper; `paper-helper hub fetch` downloads the bundles of the
@@ -48,8 +48,9 @@ The repository holds:
   documentation site that mounts several);
 - `paper_helper/sphinx/` — a Sphinx extension for the sites that mount papers
   (install with the `site` extra): links from notebooks to the statements of a
-  paper, styles, PDFs, a page for a missing paper; and the configuration of the
-  mini-site of a paper;
+  paper, styles, PDFs, breadcrumbs that tell the web edition and the notebook of a
+  paper from its home page, a page for a missing paper; and the configuration of
+  the mini-site of a paper;
 - `examples/` — a paper repository (the sources of the demonstration paper) and a
   bilingual thesis, ready to copy;
 - `src/` — the guide, which also covers LaTeX conversion, bilingual PDF output and
