@@ -13,9 +13,14 @@ The repository holds:
 - `paper_helper/layer/` — the web layer you copy into your project: `web.typ` (show
   rules and page functions), `web-content.css` and `web.css`, `web.js` for multi-page
   sites, and `epub.py`, which turns a built page or site into an EPUB;
+- `paper_helper/lipics/` — the LIPIcs kit, a PDF layout for a report that you copy
+  into your project too: `lipics_template.typ` (the Typst package para-lipics, with
+  the changes its header lists), the fonts and icons it reads, two bibliography
+  styles;
 - `paper_helper/` — the `paper-helper` command:
   - `paper-helper check` compiles a web edition and reports what did not reach the HTML;
-  - `paper-helper sync` copies the layer into a project, or refreshes a copy;
+  - `paper-helper sync` copies the layer into a project, or refreshes a copy
+    (`--lipics`: the LIPIcs kit);
   - `paper-helper head` moves styles and metadata from `<body>` to `<head>`;
   - `paper-helper export` derives the public sources of a paper from a private
     repository: the files Typst reads, without comments or margin notes, checked to
@@ -120,3 +125,9 @@ uv run paper-helper sync         # refreshes the copies of the layer kept in exa
 ## License
 
 Guide, layer, tools and examples are licensed under the [MIT License](LICENSE).
+
+The LIPIcs kit (`paper_helper/lipics/`) holds files of other authors, under their own
+terms: the template derives from the Typst package para-lipics (MIT, notice in its
+header), the fonts are New Computer Modern Sans (GUST Font License, see
+`fonts/README.md`), the icons come from Font Awesome (CC BY 4.0) and ORCID (see
+`assets/README.md`).

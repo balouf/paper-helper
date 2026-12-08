@@ -91,6 +91,10 @@ def test_bundle_build_table():
     assert "unknown key `build`" in problems(with_(build=build))  # only in a bundle
     assert "`build` is required" in problems(MINIMAL, bundle=True)
     assert "bundle-format: 2 is not supported" in problems(with_(build={**build, "bundle-format": 2}), bundle=True)
+    # The build writes this table: a fact that a later version records does not stop this one.
+    later = parse_paper(with_(build={**build, "lipics": "1.0.0", "fact-of-a-later-version": 3}), bundle=True)
+    assert later.build.lipics == "1.0.0" and p.build.lipics is None
+    assert "[build].repo: must be a string" in problems(with_(build={**build, "repo": 3}), bundle=True)
 
 
 # -- what is refused ---------------------------------------------------------------

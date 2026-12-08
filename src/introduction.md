@@ -65,9 +65,13 @@ paper_helper/           # the package behind the `paper-helper` command
     web.css             #     the page around it, light and dark
     web.js              #     sites only: theme toggle, search, small screens
     epub.py             #     optional: the web edition as an EPUB book
+  lipics/               #   the LIPIcs kit, a PDF layout for a report: copied into your project
+    lipics_template.typ #     para-lipics with the changes its header lists
+    fonts/, assets/     #     the fonts of its headings, the icons of its author line
+    *.csl               #     two bibliography styles
   check.py              #   paper-helper check: did anything get lost on the way to HTML?
   head.py               #   paper-helper head: styles and metadata moved to <head>
-  sync.py               #   paper-helper sync: copy the layer into a project
+  sync.py               #   paper-helper sync: copy the layer, or the kit, into a project
   export.py, publish.py #   paper-helper export, publish: the public sources of a paper
   init.py, skeleton/    #   paper-helper init: a new paper repository
   build.py              #   paper-helper build, site: a paper, from paper.toml to its mini-site

@@ -19,7 +19,7 @@ from paper_helper import __version__
 COMMANDS = {
     "check": ("paper_helper.check", "main", "compile a web edition and report what did not reach the HTML"),
     "head": ("paper_helper.head", "main", "move the styles and metadata of built pages to <head>"),
-    "sync": ("paper_helper.sync", "main", "copy the web layer of this package into a project"),
+    "sync": ("paper_helper.sync", "main", "copy the web layer of this package, or its LIPIcs kit, into a project"),
     "clean": ("paper_helper.export", "clean_main", "print a Typst file without its comments"),
     "export": ("paper_helper.export", "main", "write the public sources of a paper into a public repository"),
     "publish": ("paper_helper.publish", "main", "publish a folder of a private repository as a snapshot in a public one"),

@@ -218,6 +218,45 @@ with its [mini-site](https://balouf.github.io/paper-helper-demo/) and its
 [releases](https://github.com/balouf/paper-helper-demo/releases). Its sources are
 [`examples/article`](https://github.com/balouf/paper-helper/tree/main/examples/article).
 
+### A LIPIcs layout for the PDF
+
+`init` gives the PDF a plain layout. For a report in the look of
+[LIPIcs](https://www.dagstuhl.de/en/publishing/series/details/lipics) (not for Dagstuhl
+proceedings, which have their LaTeX class), paper-helper ships a kit that a paper
+vendors as it vendors the web layer:
+
+```bash
+paper-helper sync --lipics . --csl plainurl
+```
+
+It writes, next to the entry files:
+
+- `lipics_template.typ`: the Typst package
+  [para-lipics](https://typst.app/universe/package/para-lipics/) 0.1.3 with the changes
+  its header lists (page numbers and headings where the LaTeX class puts them, an
+  abstract in several paragraphs, `two-sided: false` for the same margins on every
+  page, ...);
+- `fonts/`: New Computer Modern Sans, which the Typst command line does not embed.
+  List the folder under `font-paths` in `paper.toml`;
+- `assets/`: the icons of the author line (e-mail, web page, ORCID);
+- a bibliography style, by name: `plainurl` (references in alphabetical order, as
+  BibTeX's `plainurl`) or `unsrturl` (in order of first citation, each group of
+  citations sorted and compressed).
+
+```typ
+#import "lipics_template.typ": para-lipics
+
+#show: para-lipics.with(title: title, authors: authors, abstract: abstract, hide-lipics: true)
+#set bibliography(style: "plainurl.csl")
+```
+
+`hide-lipics: true` leaves out the footer of the proceedings, whose logos the kit does
+not ship. The kit has its own version, in the header of the template, and a build
+records it in the `[build]` table of the bundle. `paper-helper sync --lipics --check .`
+tells whether a copy is current; `paper-helper sync --lipics .` refreshes it, without
+bringing back an icon or a style the paper removed. A copy that lists local patches in
+its header is left alone (`--force` replaces it): so is a copy older than the kit.
+
 ### From a private repository
 
 A paper often lives in a private repository first: margin notes, reviews, other
@@ -227,7 +266,8 @@ commit of the folder, whose Typst sources lose their comments and margin notes a
 checked to build the same PDF and HTML.
 [`examples/publish.toml`](https://github.com/balouf/paper-helper/blob/main/examples/publish.toml)
 documents every key; `examples/article` publishes paper-helper-demo this way. List the
-vendored layer under `keep`: its header holds its license notice and its version.
+vendored layer under `keep`, and `lipics_template.typ` if the paper uses the LIPIcs kit:
+their headers hold their license notice and their version.
 
 ### Without a repository
 

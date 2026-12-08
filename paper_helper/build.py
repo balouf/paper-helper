@@ -19,7 +19,8 @@ site mounts as papers/<slug>/:
   version of the package of `[stamp]` that `uv.lock` pins;
 - `index.md`, the home page: `site/index.md` (with the other files of `site/`),
   or one made from paper.toml; a hidden toctree is added if it has none;
-- `paper.toml`, with a `[build]` table: commit, versions of the tools, pages.
+- `paper.toml`, with a `[build]` table: commit, versions of the tools (Typst,
+  paper-helper, the web layer, the LIPIcs kit when a PDF uses it), pages.
 
 and OUT/<slug>-bundle.zip, the same tree in a zip whose bytes depend only on
 its content and the commit. The build takes the working tree, and warns when
@@ -52,6 +53,8 @@ from paper_helper import __version__, check, manifest, notebooks, typst, web_to_
 
 GITHUB = re.compile(r"github\.com[:/]([A-Za-z0-9-]+/[A-Za-z0-9._-]+?)(?:\.git)?/?$")
 LAYER_VERSION = re.compile(r"// Version (\d+\.\d+\.\d+)")
+KIT_TEMPLATE = "lipics_template.typ"  # the LIPIcs kit (paper-helper sync --lipics), wherever the paper keeps it
+KIT_VERSION = re.compile(r"//! Version (\d+\.\d+\.\d+)")
 PDF_LINK = re.compile(r'href="((?:\.\./)*[^":/?#]+\.pdf)"')  # a PDF of the paper: a relative link, no scheme
 STAMP_INPUT = "paper-helper-stamp"  # sys.inputs entry: a template may print the pinned version in its PDF
 
@@ -132,7 +135,21 @@ def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def build_pdfs(paper: manifest.Paper, root: Path, dest: Path, options: typst.Options | None) -> None:
+def kit_version(read: set[Path]) -> str | None:
+    """The version of the LIPIcs kit among the files a compilation read: the one in the header
+    of lipics_template.typ (None without the kit, or for a copy older than the kit)."""
+    versions = set()
+    for path in read:
+        if path.name == KIT_TEMPLATE and path.is_file():
+            m = KIT_VERSION.search(path.read_text(encoding="utf-8")[:2000])
+            if m:
+                versions.add(m[1])
+    return ", ".join(sorted(versions)) or None
+
+
+def build_pdfs(paper: manifest.Paper, root: Path, dest: Path, options: typst.Options | None, work: Path) -> set[Path]:
+    """Write the PDFs; return the files that the compiled ones read."""
+    read: set[Path] = set()
     for pdf in paper.pdfs:
         target = dest / pdf.name
         if pdf.stored:
@@ -145,12 +162,15 @@ def build_pdfs(paper: manifest.Paper, root: Path, dest: Path, options: typst.Opt
             shutil.copyfile(source, target)
             print(f"  {pdf.name}: stored {pdf.file}, sha256 checked")
             continue
-        done = typst.compile(root / pdf.entry, target, "pdf", options)
+        deps = work / f"{pdf.name}.deps.json"
+        done = typst.compile(root / pdf.entry, target, "pdf", options, deps=deps)
         if not done.ok:
             raise BuildError(f"compiling {pdf.entry} failed:\n{done.report}")
+        read.update(typst.read_deps(deps))
         print(f"  {pdf.name}: compiled from {pdf.entry}, {target.stat().st_size // 1024} KiB")
         if done.report:
             print("    " + done.report.replace("\n", "\n    "))
+    return read
 
 
 def build_web(paper: manifest.Paper, root: Path, dest: Path, options: typst.Options, work: Path,
@@ -320,7 +340,10 @@ def build(root: Path, out: Path, cache: Path, repo: str | None = None) -> Built:
         options = typst.Options(root=root, font_paths=[root / fp for fp in paper.typst.font_paths],
                                 inputs={STAMP_INPUT: stamp} if stamp else {}, ignore_system_fonts=True,
                                 creation_timestamp=facts.timestamp)
-    build_pdfs(paper, root, dest, options)
+    with tempfile.TemporaryDirectory(prefix="paper-helper-") as work:
+        lipics = kit_version(build_pdfs(paper, root, dest, options, Path(work)))
+    if lipics:
+        print(f"  LIPIcs kit {lipics}")
 
     documents: list[tuple[str, str]] = []
     web_pages: list[str] = []
@@ -349,6 +372,7 @@ def build(root: Path, out: Path, cache: Path, repo: str | None = None) -> Built:
         "tool": __version__,
         "typst": typst_version,
         "layer": layer_version(root, paper),
+        "lipics": lipics,
         "stamp": pinned.pinned if pinned else None,
         # Every document of the tree: the home page, the pages of the web edition, the notebooks.
         "pages": ["index"] + web_pages + [doc for doc, _ in documents if doc not in web_pages],

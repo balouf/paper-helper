@@ -122,6 +122,7 @@ class Build:
     tool: str  # version of paper-helper
     typst: str | None = None
     layer: str | None = None  # version of the web layer, from the header of its web.typ
+    lipics: str | None = None  # version of the LIPIcs kit, when a PDF reads its lipics_template.typ
     stamp: str | None = None  # version of the stamp package pinned by uv.lock
     pages: tuple[str, ...] = ()  # documents of the mounted tree, relative to <slug>/, without suffix
 
@@ -405,8 +406,11 @@ def parse_notebooks(c: Checker, raw: object) -> tuple[Notebook, ...]:
 
 
 def parse_build(c: Checker, raw: object) -> Build:
-    keys = {"bundle-format", "repo", "sha", "tool", "typst", "layer", "stamp", "pages"}
-    b = c.table(raw, "[build]", keys, {"bundle-format", "repo", "sha", "tool"})
+    # The one table a program writes: a later version of paper-helper may record more facts, and a
+    # key this version does not know is ignored (a change that breaks readers changes bundle-format).
+    known = {"bundle-format", "repo", "sha", "tool", "typst", "layer", "lipics", "stamp", "pages"}
+    b = c.table(raw, "[build]", known | (set(raw) if isinstance(raw, dict) else set()),
+                {"bundle-format", "repo", "sha", "tool"})
     fmt = c.get(b, "bundle-format", "[build]", int, 0)
     if "bundle-format" in b and fmt != BUNDLE_FORMAT:
         c.problem("[build].bundle-format", f"{fmt!r} is not supported (this version of paper-helper reads {BUNDLE_FORMAT})")
@@ -417,6 +421,7 @@ def parse_build(c: Checker, raw: object) -> Build:
         tool=c.get(b, "tool", "[build]", str, ""),
         typst=c.get(b, "typst", "[build]", str, None, VERSION),
         layer=c.get(b, "layer", "[build]", str),
+        lipics=c.get(b, "lipics", "[build]", str),
         stamp=c.get(b, "stamp", "[build]", str),
         pages=c.strings(b, "pages", "[build]"),
     )
