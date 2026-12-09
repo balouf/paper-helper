@@ -36,7 +36,8 @@ The repository holds:
     styles; a long paper becomes several pages, one per `page(...)` of its entry;
   - `paper-helper build` builds a paper from its `paper.toml`: deterministic PDFs,
     the web edition as a page or as one page per section, the notebooks (stored, or executed in the environment
-    of `uv.lock`, with a cache) stamped with the version they run, a home page, and a
+    of `uv.lock`, with a cache) stamped with the version they run, a home page (several
+    notebooks go under one page, "Companion notebooks"), and a
     bundle whose bytes depend only on the commit; `paper-helper site` makes the
     mini-site of a built paper; `paper-helper hub fetch` downloads the bundles of the
     papers a documentation site mounts, and `paper-helper hub matrix` lists those it

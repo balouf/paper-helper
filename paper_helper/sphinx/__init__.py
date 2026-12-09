@@ -23,7 +23,9 @@ What it does:
   root of the report (`report`, or `report/index`) is named by `[web].title`
   of its paper.toml, else by the label that the toctree of the home page gives
   it, else "Web edition"; a notebook whose title is the title of the paper is
-  named by that label, else "Companion notebook". The headings do not change.
+  named by the label of the toctree that lists it (the home page, or the page
+  of the notebooks of a paper that has several), else "Companion notebook".
+  The headings do not change.
   The title of a browser tab names the paper on every page of it: "Web
   edition — <paper> — <site>", "2 Model — <paper> — <site>";
 - MyST: `attrs_block` is enabled, for the ids of the headings
@@ -201,19 +203,30 @@ def toctree_labels(env, docname: str) -> dict[str, str]:
     return labels
 
 
+def toctree_label(env, base: str, doc: str) -> str | None:
+    """The title that a page of a paper gives to one of its documents in a toctree.
+
+    The home page comes first, then the other pages that list the document: the notebooks of a paper
+    that has several are listed by a page of their own.
+    """
+    home = f"{base}/index"
+    parents = [home] + sorted(page for page, listed in env.toctree_includes.items()
+                              if doc in listed and page != home and page.startswith(f"{base}/"))
+    return next((label for page in parents if (label := toctree_labels(env, page).get(doc))), None)
+
+
 def navigation_titles(env, folder: str, papers: dict[str, manifest.Paper]) -> dict[str, str]:
     """The pages that navigation names otherwise than by their heading, with that name."""
     titles: dict[str, str] = {}
     for slug, paper in papers.items():
         base = f"{folder}/{slug}"
-        labels = toctree_labels(env, f"{base}/index")
         root = next((doc for doc in (f"{base}/report/index", f"{base}/report") if doc in env.titles), None)
         if root is not None:
-            titles[root] = (paper.web.title if paper.web else None) or labels.get(root) or WEB_EDITION
+            titles[root] = (paper.web.title if paper.web else None) or toctree_label(env, base, root) or WEB_EDITION
         for nb in paper.notebooks:
             doc = f"{base}/{nb.name}"
             if doc in env.titles and same_title(env.titles[doc].astext(), paper.title):
-                titles[doc] = labels.get(doc) or NOTEBOOK
+                titles[doc] = toctree_label(env, base, doc) or NOTEBOOK
     return titles
 
 

@@ -21,8 +21,12 @@ site mounts as papers/<slug>/:
   --notebooks-from, they are taken as they are from a bundle of the paper (a
   site that rebuilds a paper at a tag takes them from the release of that tag,
   where they were executed once, in the environment of the paper);
-- `index.md`, the home page: `site/index.md` (with the other files of `site/`),
-  or one made from paper.toml; a hidden toctree is added if it has none;
+- `index.md`, the home page: `site/index.md`, or one made from paper.toml. A
+  hidden toctree is added if it has none: the web edition, then the notebook
+  ("Companion notebook"). Several notebooks go under one page instead,
+  `notebooks.md` ("Companion notebooks"): `site/notebooks.md`, or a list made
+  from paper.toml, with a hidden toctree of the notebooks if it has none. The
+  other files of `site/` are copied as they are;
 - `paper.toml`, with a `[build]` table: commit, versions of the tools (Typst,
   paper-helper, the web layer, the LIPIcs kit when a PDF uses it), pages.
 
@@ -242,8 +246,19 @@ ID_LINKS = {
 ID_NAMES = {"hal": "HAL", "arxiv": "arXiv", "doi": "DOI", "swh": "Software Heritage"}
 
 
+NOTEBOOK = "Companion notebook"  # the notebook of a paper, in the toctree of its home page
+NOTEBOOKS = "Companion notebooks"  # the page that lists them, when there are several
+
+
 def toctree(pages: list[str]) -> str:
     return "```{toctree}\n:hidden:\n\n" + "".join(f"{p}\n" for p in pages) + "```\n"
+
+
+def with_toctree(text: str, pages: list[str]) -> str:
+    """A page written by the authors, with a hidden toctree of the pages if it has none of its own."""
+    if "{toctree}" in text or not pages:
+        return text
+    return text.rstrip("\n") + "\n\n" + toctree(pages)
 
 
 def generated_home(paper: manifest.Paper, documents: list[tuple[str, str]]) -> str:
@@ -258,25 +273,45 @@ def generated_home(paper: manifest.Paper, documents: list[tuple[str, str]]) -> s
     return "\n".join(lines)
 
 
-def build_home(paper: manifest.Paper, root: Path, dest: Path, documents: list[tuple[str, str]]) -> None:
-    site = root / "site"
-    index = site / "index.md"
-    if index.is_file():
-        for f in sorted(site.rglob("*")):
-            if f.is_file() and f != index:
-                target = dest / f.relative_to(site)
-                if target.exists():
-                    raise BuildError(f"site/{f.relative_to(site).as_posix()} would overwrite a built file")
-                target.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(f, target)
-        text = index.read_text(encoding="utf-8")
-        if "{toctree}" not in text and documents:
-            text = text.rstrip("\n") + "\n\n" + toctree([f"{label} <{doc}>" for doc, label in documents])
-        origin = "site/index.md"
+def generated_notebooks(notebooks: list[str]) -> str:
+    return f"# {NOTEBOOKS}\n\n" + "".join(f"- {{doc}}`{doc}`\n" for doc in notebooks) + "\n" + toctree(notebooks)
+
+
+def build_home(paper: manifest.Paper, root: Path, dest: Path, edition: list[tuple[str, str]],
+               notebooks: list[str]) -> list[str]:
+    """Write the home page, the page of the notebooks if the paper gets one, and the other files of `site/`.
+
+    The toctree of the home page is the top of the navigation of a site: the web edition and the notebook.
+    Several notebooks listed there would read as parts of the paper, next to its web edition: one page
+    lists them, each under its own title, and stands for them on the home page. Return the name of that
+    page, when it is written.
+    """
+    site, name = root / "site", manifest.NOTEBOOKS_PAGE
+    own = {f.relative_to(site).as_posix(): f for f in sorted(site.rglob("*")) if f.is_file()} if site.is_dir() else {}
+    index, several = own.pop("index.md", None), len(notebooks) > 1
+    home = index.read_text(encoding="utf-8") if index else None
+    page = own.pop(f"{name}.md", None) if several else None
+    # Authors who write the toctree of the home page decide what it lists: no page is made for them.
+    grouped = several and (page is not None or home is None or "{toctree}" not in home)
+    if grouped:
+        text = with_toctree(page.read_text(encoding="utf-8"), notebooks) if page else generated_notebooks(notebooks)
+        (dest / f"{name}.md").write_text(text, encoding="utf-8", newline="\n")
+        print(f"  {name}.md: " + (f"site/{name}.md" if page else "made from paper.toml"))
+    for rel, f in own.items():
+        target = dest / rel
+        if target.exists():
+            raise BuildError(f"site/{rel} would overwrite a built file")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(f, target)
+    # What the home page lists when the build writes its toctree.
+    top = edition + ([(name, NOTEBOOKS)] if several else [(doc, NOTEBOOK) for doc in notebooks])
+    if home is None:
+        text, origin = generated_home(paper, top), "made from paper.toml"
     else:
-        text, origin = generated_home(paper, documents), "made from paper.toml"
+        text, origin = with_toctree(home, [f"{label} <{doc}>" for doc, label in top]), "site/index.md"
     (dest / "index.md").write_text(text, encoding="utf-8", newline="\n")
     print(f"  index.md: {origin}")
+    return [name] if grouped else []
 
 
 def bundled_notebooks(source: str, paper: manifest.Paper, facts: Facts) -> dict[str, bytes]:
@@ -379,7 +414,7 @@ def build(root: Path, out: Path, cache: Path, repo: str | None = None, notebooks
     if lipics:
         print(f"  LIPIcs kit {lipics}")
 
-    documents: list[tuple[str, str]] = []
+    edition: list[tuple[str, str]] = []  # the web edition, with its name on the home page
     web_pages: list[str] = []
     if paper.web is not None:
         where = f"{facts.repo}@{facts.sha[:7]}"
@@ -388,7 +423,7 @@ def build(root: Path, out: Path, cache: Path, repo: str | None = None, notebooks
         banner = f"Web edition built from {where} with Typst {typst_version} and paper-helper {__version__}."
         with tempfile.TemporaryDirectory(prefix="paper-helper-") as work:
             web_pages = build_web(paper, root, dest, options, Path(work), banner)
-        documents.append((web_pages[0], paper.web.title or "Web edition"))
+        edition.append((web_pages[0], paper.web.title or "Web edition"))
 
     taken = bundled_notebooks(notebooks_from, paper, facts) if notebooks_from and paper.notebooks else {}
     for nb in paper.notebooks:
@@ -401,9 +436,8 @@ def build(root: Path, out: Path, cache: Path, repo: str | None = None, notebooks
             except notebooks.NotebookError as e:
                 raise BuildError(str(e)) from e
             print(f"  {nb.name}.ipynb: {nb.execute}" + (f" ({origin})" if nb.execute == "ci" else ""))
-        documents.append((nb.name, nb.name.replace("_", " ").capitalize()))
 
-    build_home(paper, root, dest, documents)
+    group = build_home(paper, root, dest, edition, [nb.name for nb in paper.notebooks])
     write_manifest(root, dest, {
         "bundle-format": manifest.BUNDLE_FORMAT,
         "repo": facts.repo,
@@ -413,8 +447,9 @@ def build(root: Path, out: Path, cache: Path, repo: str | None = None, notebooks
         "layer": layer_version(root, paper),
         "lipics": lipics,
         "stamp": pinned.pinned if pinned else None,
-        # Every document of the tree: the home page, the pages of the web edition, the notebooks.
-        "pages": ["index"] + web_pages + [doc for doc, _ in documents if doc not in web_pages],
+        # The documents of the tree: the home page, the pages of the web edition, the page of the
+        # notebooks, the notebooks.
+        "pages": ["index"] + web_pages + group + [nb.name for nb in paper.notebooks],
     })
     bundle = out / f"{paper.slug}-bundle.zip"
     digest = write_zip(dest, bundle, facts.timestamp)

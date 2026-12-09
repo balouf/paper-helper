@@ -212,6 +212,34 @@ def test_navigation_titles(site: Path, tmp_path: Path):
     assert 'href="report/model.html#sec-m"' in page("multi/nb3.html")
 
 
+@needs_pandoc
+def test_navigation_title_from_the_page_of_the_notebooks(site: Path, tmp_path: Path):
+    """The notebooks of a paper that has several are listed by a page of their own: its toctree names them too."""
+    with (site / "conf.py").open("a", encoding="utf-8") as f:
+        f.write('html_theme = "pydata_sphinx_theme"\nhtml_title = "pkg documentation"\n')
+    multi = site / "papers" / "multi"
+    toml = (multi / "paper.toml").read_text(encoding="utf-8")
+    write(multi / "paper.toml", toml.replace("[build]", '[[notebooks]]\npath = "nb2.ipynb"\nexecute = "stored"\n'
+                                             '[[notebooks]]\npath = "nb3.ipynb"\nexecute = "stored"\n[build]'))
+    write(multi / "index.md", "# The multi paper\n\n```{toctree}\nreport/index\nnotebooks\n```\n")
+    write(multi / "notebooks.md", "# Companion notebooks\n\n```{toctree}\nNumerical results <nb2>\nnb3\n```\n")
+    write(multi / "nb2.ipynb", notebook("Text.").replace("# A notebook", "# The multi paper"))
+    write(multi / "nb3.ipynb", notebook("Text."))
+    out, warnings = build(site, tmp_path)
+    assert [w for w in warnings.splitlines() if w.strip() and "'gone'" not in w] == []
+
+    def page(path: str) -> str:
+        return (out / "papers" / path).read_text(encoding="utf-8")
+
+    assert crumbs(page("multi/notebooks.html")) == ["The multi paper", "Companion notebooks"]
+    assert crumbs(page("multi/nb2.html")) == ["The multi paper", "Companion notebooks", "Numerical results"]
+    assert neighbours(page("multi/notebooks.html")) == ["Model", "Numerical results"]
+    assert neighbours(page("multi/nb3.html"))[0] == "Numerical results"
+    assert tab(page("multi/nb2.html")) == "Numerical results — The multi paper — pkg documentation"
+    assert tab(page("multi/notebooks.html")) == "Companion notebooks — The multi paper — pkg documentation"
+    assert "<h1>The multi paper" in page("multi/nb2.html")  # the heading does not change
+
+
 def test_report_root():
     assert report_root("papers/p/report/model", "papers") == "papers/p/report/index"
     assert report_root("papers/p/report/index", "papers") is None

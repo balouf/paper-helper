@@ -100,7 +100,8 @@ def test_pages(paper: Path):
     assert "web-content.css" in report or ":where(.typst)" in report  # the stylesheet of the vendored layer
     home = (out / "index.md").read_text(encoding="utf-8")
     assert '<a href="report.pdf">PDF</a>' in home and "{doc}`Web edition <report>`" in home
-    assert "```{toctree}\n:hidden:\n\nWeb edition <report>\nFigures <figures>\n```" in home
+    assert "- {doc}`Companion notebook <figures>`" in home
+    assert "```{toctree}\n:hidden:\n\nWeb edition <report>\nCompanion notebook <figures>\n```" in home
     nb = json.loads((out / "figures.ipynb").read_text(encoding="utf-8"))
     banner = nb["cells"][1]
     assert banner["metadata"]["tags"] == [notebooks.BANNER_TAG] and nb["cells"][0]["id"] == "title"
@@ -336,6 +337,100 @@ def test_site_of_pages(pages: Path):
     assert f"<title>Web edition &#8212; {title}</title>" in html[report / "index.html"]  # the site is the paper
 
 
+# -- a paper with several notebooks ---------------------------------------------------
+
+EDITION = [("report", "Web edition")]
+TWO = ["figures", "more_figures"]
+TOCTREE_OF_TWO = "```{toctree}\n:hidden:\n\nfigures\nmore_figures\n```\n"  # each under its own title
+
+
+def home_of(root: Path, tmp_path: Path, notebooks: list[str]) -> tuple[dict[str, str], list[str]]:
+    """The Markdown pages that build_home writes for the paper at root, and the pages it says it wrote."""
+    dest = tmp_path / "out"
+    shutil.rmtree(dest, ignore_errors=True)
+    dest.mkdir()
+    written = build.build_home(manifest.load_paper(ARTICLE / "paper.toml"), root, dest, EDITION, notebooks)
+    return {p.name: p.read_text(encoding="utf-8") for p in dest.glob("*.md")}, written
+
+
+def test_home_lists_one_notebook_or_their_page(tmp_path: Path):
+    """Several notebooks listed on the home page would read as parts of the paper: one page lists them."""
+    root = tmp_path / "paper"
+    site = root / "site"
+    site.mkdir(parents=True)
+    # Nothing written by the authors: the home page and the page of the notebooks are made from paper.toml.
+    pages, written = home_of(root, tmp_path, TWO)
+    assert written == ["notebooks"] and sorted(pages) == ["index.md", "notebooks.md"]
+    assert pages["notebooks.md"] == "# Companion notebooks\n\n- {doc}`figures`\n- {doc}`more_figures`\n\n" + TOCTREE_OF_TWO
+    assert "- {doc}`Companion notebooks <notebooks>`" in pages["index.md"] and "figures" not in pages["index.md"]
+    assert pages["index.md"].endswith("```{toctree}\n:hidden:\n\nWeb edition <report>\nCompanion notebooks <notebooks>\n```\n")
+    # One notebook: the home page lists it, and no page is made.
+    pages, written = home_of(root, tmp_path, TWO[:1])
+    assert written == [] and sorted(pages) == ["index.md"]
+    assert pages["index.md"].endswith("```{toctree}\n:hidden:\n\nWeb edition <report>\nCompanion notebook <figures>\n```\n")
+    # Pages of the authors without a toctree: each gets the one the build would have written.
+    (site / "index.md").write_text("# Home\n", encoding="utf-8")
+    (site / "notebooks.md").write_text("# Companion notebooks\n\nWhat each of them covers.\n", encoding="utf-8")
+    pages, written = home_of(root, tmp_path, TWO)
+    assert written == ["notebooks"]
+    assert pages["index.md"] == "# Home\n\n```{toctree}\n:hidden:\n\nWeb edition <report>\nCompanion notebooks <notebooks>\n```\n"
+    assert pages["notebooks.md"] == "# Companion notebooks\n\nWhat each of them covers.\n\n" + TOCTREE_OF_TWO
+    # With one notebook, notebooks.md is a file of site/ like another one.
+    pages, written = home_of(root, tmp_path, TWO[:1])
+    assert written == [] and pages["notebooks.md"] == "# Companion notebooks\n\nWhat each of them covers.\n"
+    # Their own toctrees are kept.
+    home = "# Home\n\n```{toctree}\nreport\nnotebooks\n```\n"
+    group = "# Companion notebooks\n\n```{toctree}\nSecond <more_figures>\nfigures\n```\n"
+    (site / "index.md").write_text(home, encoding="utf-8")
+    (site / "notebooks.md").write_text(group, encoding="utf-8")
+    pages, written = home_of(root, tmp_path, TWO)
+    assert written == ["notebooks"] and pages == {"index.md": home, "notebooks.md": group}
+    # A home page whose toctree lists the notebooks, and no page for them: the authors decided.
+    (site / "notebooks.md").unlink()
+    (site / "index.md").write_text("# Home\n\n```{toctree}\nreport\nfigures\nmore_figures\n```\n", encoding="utf-8")
+    pages, written = home_of(root, tmp_path, TWO)
+    assert written == [] and sorted(pages) == ["index.md"] and "notebooks" not in pages["index.md"]
+
+
+@pytest.fixture
+def two(paper: Path) -> Path:
+    """The same paper, with a second notebook."""
+    shutil.copyfile(paper / "notebooks" / "figures.ipynb", paper / "notebooks" / "more_figures.ipynb")
+    edit(paper / "notebooks" / "more_figures.ipynb", "# Figures of the paper", "# More figures")
+    edit(paper / "paper.toml", "[stamp]", '[[notebooks]]\npath = "notebooks/more_figures.ipynb"\nexecute = "stored"\n\n[stamp]')
+    commit(paper)
+    return paper
+
+
+def test_several_notebooks(two: Path, capsys):
+    out = run(two).folder
+    assert sorted(p.name for p in out.iterdir()) == [
+        "figures.ipynb", "index.md", "more_figures.ipynb", "notebooks.md", "paper.toml", "report.md", "report.pdf"]
+    assert "notebooks.md: made from paper.toml" in capsys.readouterr().out
+    built = manifest.load_paper(out / "paper.toml", bundle=True)
+    assert built.build.pages == ("index", "report", "notebooks", "figures", "more_figures")
+    home = (out / "index.md").read_text(encoding="utf-8")
+    assert home.endswith("```{toctree}\n:hidden:\n\nWeb edition <report>\nCompanion notebooks <notebooks>\n```\n")
+    assert (out / "notebooks.md").read_text(encoding="utf-8").endswith(TOCTREE_OF_TWO)
+
+
+@pytest.mark.skipif(shutil.which("pandoc") is None, reason="nbsphinx needs pandoc")
+def test_site_of_several_notebooks(two: Path):
+    """The header of the mini-site has two entries, the web edition and the page of the notebooks."""
+    site = build.site(run(two).folder, two / "_build" / "site")
+    mounted = site / "papers" / "article"
+    page = (mounted / "more_figures.html").read_text(encoding="utf-8")
+    assert set(re.findall(r'<a class="nav-link nav-internal" href="([^"]*)">', page)) == {"report.html", "notebooks.html"}
+    # The notebooks are the section of that page: the sidebar lists them, under their own titles.
+    assert re.findall(r'<li class="toctree-l1[^"]*"><a [^>]*>([^<]*)', page) == ["Figures of the paper", "More figures"]
+    crumbs = re.findall(r'<li class="breadcrumb-item[^"]*"[^>]*>(.*?)</li>', page, re.S)
+    assert [re.sub(r"<[^>]+>|<span hidden>.*?</span>", "", c).strip() for c in crumbs][1:] == ["Companion notebooks", "More figures"]
+    listing = (mounted / "notebooks.html").read_text(encoding="utf-8")
+    assert "<h1>Companion notebooks" in listing
+    assert re.findall(r'<li><p><a class="reference internal" href="([^"]*)"><span class="doc">([^<]*)', listing) == [
+        ("figures.html", "Figures of the paper"), ("more_figures.html", "More figures")]
+
+
 # -- a paper without Typst ------------------------------------------------------------
 
 LATEX = REPO / "examples" / "latex"
@@ -369,7 +464,7 @@ def test_paper_without_typst(latex: Path, capsys):
     assert (built.build.typst, built.build.layer, built.build.lipics) == (None, None, None)
     assert built.build.pages == ("index", "sums")
     home = (out / "index.md").read_text(encoding="utf-8")
-    assert '- <a href="paper.pdf">PDF</a>' in home and "- {doc}`Sums <sums>`" in home
+    assert '- <a href="paper.pdf">PDF</a>' in home and "- {doc}`Companion notebook <sums>`" in home
     assert run(latex).sha256 == first.sha256  # same commit, same bytes
     with zipfile.ZipFile(first.bundle) as z:
         assert z.namelist() == ["latex/index.md", "latex/paper.pdf", "latex/paper.toml", "latex/sums.ipynb"]

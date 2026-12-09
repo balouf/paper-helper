@@ -74,6 +74,12 @@ def test_latex_paper():
     assert p.typst is None and p.web is None and p.pdfs[0].stored and p.pdfs[0].name == "paper.pdf"
 
 
+def test_a_single_notebook_may_be_named_notebooks():
+    """The name is the one of the page that lists several notebooks: a paper with one has no such page."""
+    p = parse_paper(with_(notebooks=[{"path": "notebooks.ipynb", "execute": "stored"}]))
+    assert [n.name for n in p.notebooks] == ["notebooks"]
+
+
 def test_multi_page_and_defaults():
     raw = with_(typst={"version": "0.15.1"}, pdf=[{"entry": "report.typ"}, {"entry": "slides.typ", "label": "Slides"}],
                 web={"entry": "web.typ", "format": "bundle", "check": "strict"})
@@ -138,6 +144,8 @@ def test_every_problem_is_reported_at_once():
     (with_(notebooks=[{"path": "report.ipynb", "execute": "ci"}]), "may not be named 'report'"),
     (with_(notebooks=[{"path": "a/x.ipynb", "execute": "ci"}, {"path": "b/x.ipynb", "execute": "ci"}]),
      "already named 'x'"),
+    (with_(notebooks=[{"path": "notebooks.ipynb", "execute": "ci"}, {"path": "x.ipynb", "execute": "ci"}]),
+     "may not be named 'notebooks' when there are several"),
     (with_(notebooks={"path": "a.ipynb"}), "must be an array of tables"),
     (with_(stamp={}), "`package` is required"),
 ])

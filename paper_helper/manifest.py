@@ -54,6 +54,7 @@ EXECUTE = ("ci", "stored")
 WEB_FORMATS = ("html", "bundle")
 MODES = ("build", "bundle")
 RESERVED = {"index", "report"}  # names of the mounted tree that a notebook may not take
+NOTEBOOKS_PAGE = "notebooks"  # the page that lists the notebooks of a paper that has several
 TYPE_NAMES = {str: "a string", int: "an integer", bool: "a boolean", list: "an array", dict: "a table", float: "a number"}
 
 
@@ -402,6 +403,9 @@ def parse_notebooks(c: Checker, raw: object) -> tuple[Notebook, ...]:
                 c.problem(f"{where}.path", f"another notebook is already named {nb.name!r}: they would share a page")
             names.add(nb.name)
             out.append(nb)
+    if len(out) > 1 and NOTEBOOKS_PAGE in names:
+        c.problem("[[notebooks]]", f"a notebook may not be named {NOTEBOOKS_PAGE!r} when there are several: "
+                                   "the page that lists them has that name")
     return tuple(out)
 
 

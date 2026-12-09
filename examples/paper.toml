@@ -59,7 +59,8 @@ check = true                          # paper-helper check: true, false or "stri
 
 # Notebooks, mounted next to the paper under their own name. "ci": the build
 # runs them in the environment of uv.lock; "stored": their outputs are kept as
-# the authors saved them.
+# the authors saved them. A site lists several notebooks on one page,
+# "Companion notebooks" (site/notebooks.md, or a list the build makes).
 [[notebooks]]
 path = "notebooks/figures.ipynb"
 execute = "ci"
