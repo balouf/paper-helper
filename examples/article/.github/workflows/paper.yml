@@ -19,4 +19,4 @@ jobs:
       contents: write  # the release of a tag
       pages: write     # the mini-site
       id-token: write  # the mini-site
-    uses: balouf/paper-helper/.github/workflows/paper.yml@v0.7.1
+    uses: balouf/paper-helper/.github/workflows/paper.yml@v0.7.2

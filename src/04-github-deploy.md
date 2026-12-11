@@ -228,13 +228,14 @@ copied next to it.
 The header of the site shows the entries of the toctree of the home page, which the
 build adds when the page has none: the web edition, then the notebook, as "Companion
 notebook". A paper with several notebooks gets one entry for all of them, "Companion
-notebooks": listed one by one next to the web edition, they would read as parts of the
-paper. That entry is a page, `notebooks.md`, which lists the notebooks under their own
-titles; they are its section, as the pages of a long paper are the section of the web
-edition. Write `site/notebooks.md` to say what each notebook covers: the build adds a
-hidden toctree of the notebooks if the page has none, and a toctree of your own may
-give them other names (`Simulations <long_simulations>`). The address of a notebook
-does not depend on that page: `<name>.html`, next to the home page.
+notebooks" (since paper-helper 0.7.2): listed one by one next to the web edition, they
+would read as parts of the paper. That entry is a page, `notebooks.md`, which lists
+the notebooks under their own titles; they are its section, as the pages of a long
+paper are the section of the web edition. Write `site/notebooks.md` to say what each
+notebook covers: the build adds a hidden toctree of the notebooks if the page has
+none, and a toctree of your own may give them other names
+(`Simulations <long_simulations>`). The address of a notebook does not depend on that
+page: `<name>.html`, next to the home page.
 
 A home page that has its own toctree is kept as it is: it lists what its authors
 chose. A documentation site that mounts the paper shows the same tree under the home
